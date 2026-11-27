@@ -1,3 +1,11 @@
+# Historical verification record — through 0.2.7
+
+Archived on November 27, 2026. The newest entry below covers **0.2.7 (14)**; the current application version at archival is **0.3.0 (15)**. These dated regression results and delivery notes describe earlier builds, not current-release verification. Entries are preserved as historical evidence, including superseded limitations and workflow instructions.
+
+For the separate 0.3.0 review record, see [Log Records review](Log-Records-Review.md). This archive is internal documentation and is excluded from the planned public release.
+
+---
+
 # Shared-history branch grouping — November 21, 2026
 
 Version **0.2.7 (14)** built, installed, signature-verified, and left running.

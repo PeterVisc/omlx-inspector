@@ -52,4 +52,4 @@ The large-file benchmark revealed that Foundation's temporary file-read buffers 
 
 Deleted or overwritten source cannot be recovered. The index is rebuilt at launch; Structured branch state is kept within the current session. Plain-text output that exactly imitates a native log header remains inherently ambiguous. Arbitrary in-place rewrites away from file boundaries are detected when the selected evidence digest is checked, rather than by rescanning the entire file continuously.
 
-Repeatable build instructions and the detailed verification record are in `README.md` and `VERIFICATION.md` in the source project.
+Current build instructions are in the [public README](../README.md). The detailed verification record is now archived in [Historical verification](VERIFICATION-Historical.md); it covers builds through 0.2.7, not current-release verification. Detailed local workflows are preserved in [Usage and development notes](Usage-and-Development-Notes.md).
