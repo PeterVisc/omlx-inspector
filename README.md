@@ -73,7 +73,7 @@ DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 python3 Tools/test_source_files.py
 ```
 
-Tests that depend on local integration logs are opt-in and skipped by default. Some require specific regression fixtures rather than an arbitrary oMLX log.
+The public suite uses synthetic fixtures and requires no private logs. The large-file test below is opt-in and skipped unless explicitly enabled.
 
 The optional large-file test creates and deletes a disposable log of about 2 GiB; allow sufficient free disk space:
 
