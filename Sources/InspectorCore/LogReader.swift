@@ -134,7 +134,7 @@ public enum LogReader {
                     let call = calls[c]; let fn = call["function"] as? [String: Any] ?? [:]
                     let args = string(fn["arguments"])
                     let formatted = (try? JSONSerialization.jsonObject(with: Data(args.utf8))).map(readableObject) ?? args
-                    return EventDetail(readable: formatted, structured: pretty(call), raw: raw)
+                    return EventDetail(readable: formatted, structured: pretty(call), raw: raw, tree: try? StructuredValue.parse(pretty(call)))
                 }
                 var readable = string(m["content"])
                 // Reasoning stays in the structured representation, separately identified by its original key.
@@ -145,9 +145,9 @@ public enum LogReader {
                     readable = (try? JSONSerialization.jsonObject(with: Data(payload.utf8))).map(readableObject) ?? payload
                     if wrapper { readable = "[Agent safety wrapper collapsed; complete message in Structured / Source]\n\n" + readable }
                 } else if let parsed = try? JSONSerialization.jsonObject(with: Data(readable.utf8)) { readable = pretty(parsed) }
-                return EventDetail(readable: readable, structured: pretty(m), raw: raw)
+                return EventDetail(readable: readable, structured: pretty(m), raw: raw, tree: try? StructuredValue.parse(pretty(m)))
             }
-            return EventDetail(readable: pretty(x), structured: pretty(x), raw: raw)
+            return EventDetail(readable: event.kind == .request ? requestSummary(x, continuation: event.continuation) : pretty(x), structured: pretty(x), raw: raw, tree: try? StructuredValue.parse(pretty(x), retainedMessages: event.continuation?.retainedMessages))
         }
         let readable: String
         if event.evidence.generated, let range = raw.range(of: "generated text:\n") { readable = String(raw[range.upperBound...]) }
@@ -156,6 +156,6 @@ public enum LogReader {
         if let start = display.range(of: "<think>"), let end = display.range(of: "</think>", range: start.upperBound..<display.endIndex) {
             display.replaceSubrange(start.lowerBound..<end.upperBound, with: "[Reasoning collapsed — available in Structured and Source]\n")
         }
-        return EventDetail(readable: display, structured: readable, raw: raw)
+        return EventDetail(readable: display, structured: readable, raw: raw, tree: try? StructuredValue.parse(readable))
     }
 }

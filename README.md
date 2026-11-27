@@ -8,9 +8,9 @@ Installed application: `/Users/petervisc/Applications/oMLX Inspector.app`
 
 Launch normally from Finder. Choose **Open Log** (⌘O), then select `server.log` in `/Users/petervisc/.omlx/logs`. The picker starts in that folder. Select a turn on the left, an event in the middle, and inspect its content on the right.
 
-- **Readable** presents text, arguments, or reported results. Known reasoning and safety wrappers are collapsed with an explicit notice; the original remains accessible.
-- **Structured** preserves the complete selected JSON message/call or generated text. A request shows all messages, system instructions, tool definitions, and parameters.
-- **Source** shows the exact source record, with its original log header. Line references appear above it.
+- **Readable = Understand.** Requests summarize the model, message/tool counts, retained context, and newly introduced messages and tool results. Other events present text, arguments, or reported results. Known reasoning and safety wrappers are collapsed with an explicit notice; the original remains accessible.
+- **Structured = Investigate.** JSON opens in a native expandable outline. Requests open with the messages array expanded, showing each message by index and role; **NEW** marks messages added since an unambiguous preceding inference. Other fields—including tool definitions and generation parameters—remain available. Select any row to read or copy its complete value below the tree. Use disclosure arrows or Left/Right keys to collapse/expand; the divider between tree and value can be resized. Non-JSON generated text keeps its original text representation.
+- **Source = Verify.** Shows the exact source record, with its original log header. Line references appear above it.
 - **View result / View call** follows an explicitly matching tool-call ID within an inferred conversation.
 - **Copy** copies the complete selected representation, including content not yet displayed. Text is also selectable normally.
 - Long content is displayed in 80,000-character increments with a visible **Load more** control. Nothing is silently truncated.
@@ -19,7 +19,7 @@ Launch normally from Finder. Choose **Open Log** (⌘O), then select `server.log
 - **View Options** provides System/Light/Dark appearance and optional carried assistant context.
 - **Reopen Snapshot** (⌘R) includes later log activity. There is no live following in Phase 1.
 
-Selections and expanded notes are retained during the session. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
+Timeline selections and expanded summaries are retained during the session. The Structured tree starts fresh when switching events or representations. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
 
 ## Evidence semantics
 
@@ -68,6 +68,12 @@ The second command adds read-only integration verification against the chosen lo
 - Accessibility labels and native controls are present; full VoiceOver user testing remains outstanding.
 
 See `VERIFICATION.md` for the measured checks and the hands-on acceptance walkthrough. User approval of the look, feel, and interaction model remains outstanding. Do not begin Phase 2 without separate explicit authorization.
+
+## Inspector refinement (0.1.2)
+
+Large text values stay out of the outline: rows contain bounded previews, and the selected value has its own scrollable reader. Full values load in 80,000-character increments; **Copy value** always copies the complete selected field. The Inspector’s top **Copy** button still copies the complete representation (the full parsed JSON in Structured). JSON encoded inside a string remains a string, preserving its type and original contents.
+
+Readable summaries use the actual selected request and the existing exact-prefix comparison. When no unambiguous preceding request exists, the summary explicitly says comparison is unavailable and does not mark context as newly introduced. No event reconstruction, source-reading, or timeline behavior changed.
 
 ## Timeline refinement (0.1.1)
 

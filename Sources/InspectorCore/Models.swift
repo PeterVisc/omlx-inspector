@@ -56,6 +56,7 @@ public struct EventDetail: Sendable {
     public var readable: String
     public var structured: String
     public var raw: String
+    public var tree: StructuredValue? = nil
 }
 public enum InspectorError: LocalizedError {
     case invalid(String)

@@ -30,9 +30,6 @@ import InspectorCore
         guard let detail else { return "" }
         if mode == "Source" { return detail.raw }
         if mode == "Structured" { return detail.structured }
-        if event?.kind == .request {
-            return "\(event?.summary ?? "")\n\n\(event?.note ?? "")\n\nSelect Structured to inspect the complete request, including messages, system instructions, tool definitions, and parameters. Select Source for the exact original log record."
-        }
         return detail.readable
     }
     func open() {
@@ -253,11 +250,15 @@ struct InspectorWindow: View {
                     Picker("Representation", selection: $workspace.mode) {
                         Text("Readable").tag("Readable"); Text("Structured").tag("Structured"); Text("Source").tag("Source")
                     }.pickerStyle(.segmented).labelsHidden()
+                    Text(workspace.mode == "Readable" ? "Understand · a concise interpretation" : workspace.mode == "Structured" ? "Investigate · explore the parsed fields" : "Verify · the original log record")
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
                 }.padding(18)
                 Divider()
                 if workspace.detailLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else if let error = workspace.detailError {
                     ContentUnavailableView("Source unavailable", systemImage: "exclamationmark.triangle", description: Text(error))
+                } else if workspace.mode == "Structured", let tree = workspace.detail?.tree {
+                    StructuredInspector(root: tree, identity: e.id).id(e.id)
                 } else {
                     NativeText(text: String(workspace.text.prefix(workspace.visibleCharacters)), identity: "\(e.id)-\(workspace.mode)")
                     if workspace.text.count > workspace.visibleCharacters {
