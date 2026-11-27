@@ -4,12 +4,12 @@
 
 - Installed native application: `/Users/petervisc/Applications/oMLX Inspector.app`
 - Source: `/Users/petervisc/git_root/omlx-inspector`
-- Version: 0.1.0 (1), arm64, macOS 27+
+- Version: 0.1.1 (2), arm64, macOS 27+
 - Status: implemented and ready for Peter's hands-on UX review. User acceptance is pending. Phase 2 has not begun.
 
 ## Automated verification
 
-16 XCTest cases passed with zero failures, including the optional integration test against the actual existing oMLX server log.
+19 XCTest cases passed with zero failures, including the optional integration test against the actual existing oMLX server log.
 
 Coverage includes:
 
@@ -28,8 +28,21 @@ Coverage includes:
 - New user turns retaining their inferred conversation relationship.
 - Reasoning collapsed only in the readable representation, with original text preserved.
 - Wrapped agent-reported errors yielding useful summaries while preserving full evidence.
+- Inference-cycle grouping preserving every event ID, original order, and readable source reference.
+- Continuation reasons and message counts derived from matched histories, including mixed tool results.
+- New user messages taking precedence over older tool results in continuation descriptions.
 
-The local integration test reconstructed **21 requests, 21 generated outputs, and 15 structured tool calls** across **8 navigation entries** (including historical turns, diagnostics, and auxiliary requests). It loaded every event's evidence successfully. Parsing plus reading all event details took approximately **0.158 seconds** in the final test run. This is not an end-to-end UI latency measurement.
+The local integration test reconstructed **21 requests, 21 generated outputs, and 15 structured tool calls** across **8 navigation entries** (including historical turns, diagnostics, and auxiliary requests). It loaded every event's evidence successfully. Parsing plus reading all event details took approximately **0.152 seconds** in the final test run. This is not an end-to-end UI latency measurement.
+
+## Timeline refinement — version 0.1.1
+
+- The parent user turn now contains numbered inference groups with a connected event spine and deeper indentation for reported tool results.
+- The real date/time turn displays “Continuing after terminal result” and “2 new messages · 6 previous messages retained,” calculated from its actual message history.
+- Expanded timeline cards show concise summaries; diagnostic explanations remain in the Inspector.
+- Keyboard selection was verified across inference-group boundaries. Structured request JSON and exact source text remain accessible.
+- Light and dark appearances were visually checked. The app's appearance preference was restored to System afterward.
+- The refined application was rebuilt, installed, launched, and its installed signature verified. A local screenshot is retained at `Screenshots/timeline-refinement-dark.png`, excluded from version control because it contains real conversation data.
+- The log grew naturally to 22 requests during UI review. The app reads snapshots only; no changes were made to Hermes, oMLX, their logs, or existing utilities.
 
 ## Native application checks
 

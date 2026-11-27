@@ -30,6 +30,7 @@ public struct InspectorEvent: Identifiable, Sendable {
     public var toolID: String? = nil
     public var linkedEvent: String? = nil
     public var requestID: String? = nil
+    public var continuation: RequestContinuation? = nil
 }
 public struct InspectorTurn: Identifiable, Sendable {
     public var id: String
@@ -59,4 +60,44 @@ public struct EventDetail: Sendable {
 public enum InspectorError: LocalizedError {
     case invalid(String)
     public var errorDescription: String? { if case .invalid(let s) = self { s } else { "Unable to read log." } }
+}
+
+/// Presentation metadata derived from the exact message-prefix comparison, never parsed from diagnostic prose.
+public struct RequestContinuation: Sendable {
+    public var reason: String
+    public var totalMessages: Int
+    public var retainedMessages: Int?
+    public var messageDescription: String {
+        guard let retainedMessages else { return "\(totalMessages) messages in context" }
+        let added = totalMessages - retainedMessages
+        return "\(added) new message\(added == 1 ? "" : "s") · \(retainedMessages) previous message\(retainedMessages == 1 ? "" : "s") retained"
+    }
+}
+
+/// Non-destructive grouping of the existing observed sequence. Calls/results carried by a subsequent
+/// request remain after the previous output; this is presentation order, not proof of execution timing.
+public struct TimelineCycle: Identifiable, Sendable {
+    public var id: String
+    public var number: Int?
+    public var events: [InspectorEvent]
+}
+public extension InspectorTurn {
+    func timelineCycles(showContext: Bool) -> [TimelineCycle] {
+        var cycles: [TimelineCycle] = []
+        var number = 0
+        for event in events {
+            if event.kind == .request {
+                number += 1
+                cycles.append(TimelineCycle(id: event.id, number: number, events: [event]))
+            } else {
+                if cycles.isEmpty { cycles.append(TimelineCycle(id: id + "-opening", number: nil, events: [])) }
+                cycles[cycles.count - 1].events.append(event)
+            }
+        }
+        return cycles.compactMap { cycle in
+            var visible = cycle
+            visible.events = cycle.events.filter { showContext || $0.kind != .context }
+            return visible.events.isEmpty ? nil : visible
+        }
+    }
 }

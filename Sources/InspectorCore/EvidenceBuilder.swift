@@ -139,7 +139,32 @@ struct EvidenceBuilder {
         let model = x["model"] as? String ?? "Unspecified model"
         let n = turns[turn].requests + 1
         let toolCount = (x["tools"] as? [Any])?.count ?? 0
-        let event = InspectorEvent(id: "r\(r.source.offset)", kind: .request, title: "Request \(n)", summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions", timestamp: r.timestamp, note: "Observed incoming request. \(skip) unchanged messages suppressed in the timeline. Complete history, system instructions, reasoning fields, tools, and parameters remain in Structured / Source.", evidence: Evidence(source: r.source))
+        let addedMessages = Array(messages.dropFirst(skip))
+        let resultMessages = addedMessages.filter { $0["role"] as? String == "tool" }
+        let reason: String
+        if matched == nil {
+            reason = "Starting this turn"
+        } else if addedMessages.contains(where: { $0["role"] as? String == "user" }) {
+            reason = "Responding to a new user message"
+        } else if !resultMessages.isEmpty {
+            let names = resultMessages.map { result -> String? in
+                guard let id = result["tool_call_id"] as? String else { return nil }
+                let matching = messages.flatMap { $0["tool_calls"] as? [[String: Any]] ?? [] }.filter { $0["id"] as? String == id }
+                guard matching.count == 1 else { return nil }
+                return (matching[0]["function"] as? [String: Any])?["name"] as? String
+            }
+            if resultMessages.count == 1 {
+                reason = "Continuing after \(names[0] ?? "a tool") result"
+            } else if let first = names[0], names.allSatisfy({ $0 == first }) {
+                reason = "Continuing after \(resultMessages.count) \(first) results"
+            } else {
+                reason = "Continuing after \(resultMessages.count) tool results"
+            }
+        } else {
+            reason = "Continuing with new conversation context"
+        }
+        let continuation = RequestContinuation(reason: reason, totalMessages: messages.count, retainedMessages: matched == nil ? nil : skip)
+        let event = InspectorEvent(id: "r\(r.source.offset)", kind: .request, title: "Request \(n)", summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions", timestamp: r.timestamp, note: "Observed incoming request. \(skip) unchanged messages suppressed in the timeline. Complete history, system instructions, reasoning fields, tools, and parameters remain in Structured / Source.", evidence: Evidence(source: r.source), continuation: continuation)
         pending.append((turn, turns[turn].events.count)); turns[turn].events.append(event)
         if let i = matched { histories[i] = History(hashes: hashes, group: group, turn: turn) }
         else { histories.append(History(hashes: hashes, group: group, turn: turn)) }

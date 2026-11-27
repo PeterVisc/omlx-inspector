@@ -183,22 +183,39 @@ struct InspectorWindow: View {
             if let turn = workspace.turn {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text("EXECUTION").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
+                        Text(turn.group == 0 ? "DIAGNOSTICS" : "USER TURN").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(turn.requests) requests   ·   \(turn.calls) calls").font(.caption).foregroundStyle(.secondary)
+                        Text("\(turn.requests) inference cycles   ·   \(turn.calls) tool calls").font(.caption).foregroundStyle(.secondary)
                     }
                     Text(turn.title).font(.system(size: 21, weight: .semibold)).lineLimit(3).textSelection(.enabled)
                     HStack(spacing: 5) {
                         Image(systemName: "link")
-                        Text(turn.group == 0 ? "Unattributed source diagnostics" : "History grouping inferred · times show when evidence was logged")
+                        Text(turn.group == 0 ? "Unattributed source diagnostics" : "One interaction · request sequence inferred from log evidence")
                     }.font(.system(size: 10)).foregroundStyle(.secondary)
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
                 ScrollViewReader { proxy in
                     List(selection: $workspace.eventID) {
-                        ForEach(workspace.visibleEvents) { event in
-                            EventRow(event: event, selected: workspace.eventID == event.id, expanded: Binding(get: { workspace.expandedEvents.contains(event.id) }, set: { if $0 { workspace.expandedEvents.insert(event.id) } else { workspace.expandedEvents.remove(event.id) } }))
-                                .tag(event.id).id(event.id).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+                        ForEach(turn.timelineCycles(showContext: workspace.showContext)) { cycle in
+                            Section {
+                                ForEach(cycle.events) { event in
+                                    EventRow(event: event, selected: workspace.eventID == event.id,
+                                             inCycle: cycle.number != nil,
+                                             lastInCycle: cycle.events.last?.id == event.id,
+                                             expanded: Binding(get: { workspace.expandedEvents.contains(event.id) }, set: { if $0 { workspace.expandedEvents.insert(event.id) } else { workspace.expandedEvents.remove(event.id) } }))
+                                        .tag(event.id).id(event.id).listRowSeparator(.hidden)
+                                        .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
+                                }
+                            } header: {
+                                if let number = cycle.number {
+                                    HStack(spacing: 8) {
+                                        Image(systemName: number == 1 ? "arrow.turn.down.right" : "arrow.down")
+                                        Text("INFERENCE \(number)").tracking(1)
+                                        Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 1)
+                                    }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                                        .padding(.top, 12).padding(.bottom, 6)
+                                }
+                            }
                         }
                     }.listStyle(.plain)
                         .onChange(of: workspace.eventID) { if let id = workspace.eventID { proxy.scrollTo(id) } }
@@ -273,30 +290,54 @@ struct InspectorWindow: View {
 struct EventRow: View {
     let event: InspectorEvent
     let selected: Bool
+    let inCycle: Bool
+    let lastInCycle: Bool
     @Binding var expanded: Bool
     private var color: Color { switch event.kind {
     case .user: .blue; case .request: .purple; case .output: .teal; case .call: .orange; case .result: .teal; case .context: .gray; case .diagnostic: .orange
     } }
+    private var inset: CGFloat { !inCycle || event.kind == .request ? 0 : event.kind == .result ? 28 : 14 }
     var body: some View {
+        HStack(spacing: 0) {
+            if inCycle {
+                GeometryReader { geometry in
+                    Path { path in
+                        let x: CGFloat = 9
+                        path.move(to: CGPoint(x: x, y: 0))
+                        path.addLine(to: CGPoint(x: x, y: lastInCycle ? 26 : geometry.size.height))
+                        path.move(to: CGPoint(x: x, y: 26))
+                        path.addLine(to: CGPoint(x: geometry.size.width - 2, y: 26))
+                    }.stroke(Color.secondary.opacity(0.3), lineWidth: 1)
+                    Circle().fill(event.kind == .request ? Color.purple : Color.secondary.opacity(0.45))
+                        .frame(width: event.kind == .request ? 7 : 5, height: event.kind == .request ? 7 : 5)
+                        .position(x: 9, y: 26)
+                }.frame(width: 23 + inset).accessibilityHidden(true)
+            }
+            card.padding(.vertical, 3)
+        }
+    }
+    private var card: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: event.kind.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(selected ? .white : color)
                 .frame(width: 30, height: 30).background(color.opacity(selected ? 0.35 : 0.09), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(event.title).font(.system(size: 13, weight: .semibold))
+                    Text(event.continuation?.reason ?? event.title).font(.system(size: 13, weight: .semibold))
                     Spacer(minLength: 8)
                     Text(String(event.timestamp.dropFirst(11).prefix(8))).font(.system(size: 10, design: .monospaced)).opacity(0.65)
                 }
+                if let continuation = event.continuation {
+                    Text(continuation.messageDescription).font(.system(size: 11, weight: .medium)).opacity(0.85)
+                }
                 Text(event.summary.isEmpty ? "No text content" : event.summary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(expanded ? nil : 2).opacity(0.78)
-                if expanded { Text(event.note).font(.caption).opacity(0.7) }
                 HStack(spacing: 6) {
                     Text(event.kind.rawValue.uppercased()).font(.system(size: 8, weight: .bold)).tracking(0.8).opacity(0.6)
                     if event.kind == .call { Text(event.linkedEvent == nil ? "· Result not observed" : "· Reported result available").font(.system(size: 9)).opacity(0.7) }
                     Spacer()
-                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.plain).font(.system(size: 9)).help(expanded ? "Collapse evidence note" : "Expand evidence note").accessibilityLabel(expanded ? "Collapse evidence note" : "Expand evidence note")
+                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.plain).font(.system(size: 9)).help(expanded ? "Collapse summary" : "Expand summary").accessibilityLabel(expanded ? "Collapse summary" : "Expand summary")
                 }
             }
-        }.padding(12).background(selected ? Color.accentColor.opacity(0.06) : Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 9))
+        }.padding(12).background(selected ? Color.accentColor.opacity(0.06) : Color.primary.opacity(event.kind == .request ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 9))
     }
 }
 

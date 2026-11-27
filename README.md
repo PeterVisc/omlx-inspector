@@ -14,7 +14,7 @@ Launch normally from Finder. Choose **Open Log** (⌘O), then select `server.log
 - **View result / View call** follows an explicitly matching tool-call ID within an inferred conversation.
 - **Copy** copies the complete selected representation, including content not yet displayed. Text is also selectable normally.
 - Long content is displayed in 80,000-character increments with a visible **Load more** control. Nothing is silently truncated.
-- Arrow keys navigate the focused native list. Tab moves keyboard focus. Event chevrons expand/collapse evidence notes.
+- Arrow keys navigate the focused native list. Tab moves keyboard focus. Event chevrons expand/collapse concise summaries. Technical explanations appear only in the Inspector.
 - The inspector toggle (⌥⌘I) frees timeline space. The sidebar also collapses. Both dividers resize.
 - **View Options** provides System/Light/Dark appearance and optional carried assistant context.
 - **Reopen Snapshot** (⌘R) includes later log activity. There is no live following in Phase 1.
@@ -68,3 +68,9 @@ The second command adds read-only integration verification against the chosen lo
 - Accessibility labels and native controls are present; full VoiceOver user testing remains outstanding.
 
 See `VERIFICATION.md` for the measured checks and the hands-on acceptance walkthrough. User approval of the look, feel, and interaction model remains outstanding. Do not begin Phase 2 without separate explicit authorization.
+
+## Timeline refinement (0.1.1)
+
+The selected user turn contains numbered inference cycles. A connected vertical rail links each request to its observed output and subsequent reported tool activity; tool results are further indented. Downward connectors introduce the next inference cycle. This represents the inferred sequence, not independent proof of tool execution or timing.
+
+Request descriptions use actual message-prefix comparisons: the observed tool result(s), new message count, and retained message count. A newly encountered history reports its total context size rather than inventing retention counts. New user messages take precedence over earlier tool results when describing the reason for a new turn. All original event IDs, source references, and raw/structured representations are preserved.

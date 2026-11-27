@@ -103,6 +103,37 @@ final class InspectorTests: XCTestCase {
         let d = try LogReader.detail(e, snapshot:s)
         XCTAssertTrue(d.readable.contains("Traceback\nModuleNotFoundError")); XCTAssertTrue(d.structured.contains("Safety preamble")); XCTAssertTrue(d.readable.contains("wrapper collapsed"))
     }
+    func testContinuationCountsAndCycleMembershipPreserveEvidence() throws {
+        let history = initial + [["role":"assistant", "content":"Earlier answer"], ["role":"user", "content":"Again"], ["role":"assistant", "content":"Another answer"], ["role":"user", "content":"Check accurately"]]
+        let next = history + [["role":"assistant", "tool_calls":[["id":"t1", "function":["name":"terminal", "arguments":"{}"]]]], ["role":"tool", "tool_call_id":"t1", "content":"Friday"]]
+        let text = try request(history) + line("Added request a with 10 prompt tokens", logger:"omlx.scheduler", level:"DEBUG") + line("Request a finished: stop", logger:"omlx.scheduler", level:"DEBUG") + line("Request a generated text:\nTool intent", logger:"omlx.scheduler") + request(next)
+        let snapshot = try LogReader.load(temp(text))
+        let turn = try XCTUnwrap(snapshot.turns.first { $0.requests == 2 })
+        let requests = turn.events.filter { $0.kind == .request }
+        XCTAssertEqual(requests.last?.continuation?.reason, "Continuing after terminal result")
+        XCTAssertEqual(requests.last?.continuation?.messageDescription, "2 new messages · 6 previous messages retained")
+        let cycles = turn.timelineCycles(showContext:true)
+        XCTAssertEqual(cycles.flatMap(\.events).map(\.id), turn.events.map(\.id))
+        let first = try XCTUnwrap(cycles.first { $0.number == 1 })
+        XCTAssertEqual(first.events.map(\.kind), [.request, .output, .call, .result])
+        XCTAssertEqual(first.events[2].linkedEvent, first.events[3].id)
+        for e in cycles.flatMap(\.events) { XCTAssertFalse(try LogReader.detail(e,snapshot:snapshot).raw.isEmpty) }
+    }
+    func testParallelResultsUseActualNamesAndCounts() throws {
+        let next = initial + [["role":"assistant", "tool_calls":[["id":"a", "function":["name":"terminal", "arguments":"{}"]], ["id":"b", "function":["name":"web_search", "arguments":"{}"]]]], ["role":"tool", "tool_call_id":"a", "content":"one"], ["role":"tool", "tool_call_id":"b", "content":"two"]]
+        let snapshot = try LogReader.load(temp(request(initial) + request(next)))
+        let request = try XCTUnwrap(snapshot.turns.flatMap(\.events).last { $0.kind == .request })
+        XCTAssertEqual(request.continuation?.reason, "Continuing after 2 tool results")
+        XCTAssertEqual(request.continuation?.messageDescription, "3 new messages · 2 previous messages retained")
+    }
+    func testNewUserTurnIsNotDescribedAsToolContinuation() throws {
+        let next = initial + [["role":"tool", "tool_call_id":"unknown", "content":"old result"], ["role":"user", "content":"New question"]]
+        let snapshot = try LogReader.load(temp(request(initial) + request(next)))
+        let newTurn = try XCTUnwrap(snapshot.turns.last)
+        XCTAssertEqual(newTurn.events.last?.continuation?.reason, "Responding to a new user message")
+        XCTAssertEqual(newTurn.timelineCycles(showContext:false).last?.number, 1)
+        XCTAssertNil(snapshot.turns.first?.events.first { $0.kind == .request }?.continuation?.retainedMessages)
+    }
     func testActualLogWhenExplicitlyProvided() throws {
         guard let path = ProcessInfo.processInfo.environment["INSPECTOR_TEST_LOG"] else { throw XCTSkip("Set INSPECTOR_TEST_LOG for local read-only integration verification") }
         let start = Date(); let s = try LogReader.load(URL(fileURLWithPath: path))
