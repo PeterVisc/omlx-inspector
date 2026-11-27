@@ -84,14 +84,15 @@ Processing stays on your Mac. The app has no network or telemetry component, pri
 
 ## Development checks
 
-Run the core regression suite from the repository root:
+Run the core and app regression suites from the repository root:
 
 ```sh
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 python3 Tools/test_source_files.py
+python3 Tools/check_format.py
 ```
 
-The public suite uses synthetic fixtures and requires no private logs. The large-file test below is opt-in and skipped unless explicitly enabled.
+The public suites use synthetic fixtures and disposable preference domains, and require no private logs. App tests cover preference compatibility, search/display transitions, live updates, rotation, and native rendering of both browsing panes. The large-file test below is opt-in and skipped unless explicitly enabled.
 
 The optional large-file test creates and deletes a disposable log of about 2 GiB; allow sufficient free disk space:
 
@@ -99,3 +100,19 @@ The optional large-file test creates and deletes a disposable log of about 2 GiB
 INSPECTOR_LARGE_LOG_BYTES=2147483648 \
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 ```
+
+For the complete local validation gate, including the 2 GiB test, formatting,
+source discovery, and a signed app build:
+
+```sh
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer Tools/validate.sh --large
+```
+
+Omit `--large` for the routine gate. Set `INSPECTOR_SMOKE_OUTPUT` to an absolute
+scratch directory to retain native pane screenshots from the app tests. The
+build honors `DEVELOPER_DIR` and defaults to the host architecture;
+`INSPECTOR_BUILD_ARCH` can override the architecture when cross-compiling.
+
+The included GitHub Actions workflow runs the routine gate on pushes and pull
+requests, and the large-file gate weekly or on manual request. Hosted CI must
+be activated and verified in the destination repository before relying on it.

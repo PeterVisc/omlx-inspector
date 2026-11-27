@@ -14,7 +14,7 @@ public enum LogReader {
     static let maximumRecord = 64 * 1024 * 1024
     static let header = try! NSRegularExpression(
         pattern:
-            #"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) - ([A-Za-z0-9_.]+) - (TRACE|DEBUG|INFO|WARNING|ERROR|CRITICAL) - \[([^\]\r\n]*)\] - (.*)$"#
+            LogGrammar.header.regex!
     )
     static func captures(_ pattern: String, _ value: String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
@@ -34,7 +34,7 @@ public enum LogReader {
         )
     }
     static func json(_ record: LogRecord) throws -> [String: Any] {
-        guard let range = record.body.range(of: " — body: "),
+        guard let range = record.body.range(of: LogGrammar.requestBodySeparator),
             let object = try JSONSerialization.jsonObject(with: Data(record.body[range.upperBound...].utf8))
                 as? [String: Any]
         else { throw InspectorError.invalid("Unsupported request body") }
@@ -57,9 +57,9 @@ public enum LogReader {
         String(text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(limit))
     }
     static func resultPayload(_ content: String) -> String {
-        if content.hasPrefix("<untrusted_tool_result "),
-            let end = content.range(of: "</untrusted_tool_result>", options: .backwards),
-            let start = content.range(of: "\n\n"), start.upperBound < end.lowerBound
+        if content.hasPrefix(LogGrammar.resultWrapperOpen),
+            let end = content.range(of: LogGrammar.resultWrapperClose, options: .backwards),
+            let start = content.range(of: LogGrammar.resultWrapperSeparator), start.upperBound < end.lowerBound
         {
             return String(content[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -92,8 +92,8 @@ public enum LogReader {
     }
     static func withoutReasoning(_ text: String) -> String {
         var result = text
-        if let start = result.range(of: "<think>"),
-            let end = result.range(of: "</think>", range: start.upperBound..<result.endIndex)
+        if let start = result.range(of: LogGrammar.reasoningOpen),
+            let end = result.range(of: LogGrammar.reasoningClose, range: start.upperBound..<result.endIndex)
         {
             result.removeSubrange(start.lowerBound..<end.upperBound)
         }
@@ -135,7 +135,7 @@ public enum LogReader {
         try Task.checkCancellation()
         let raw = try sourceText(event.evidence.source, snapshot: snapshot)
         let completionRaw = try event.completion.map { try sourceText($0.source, snapshot: snapshot) }
-        if let range = raw.range(of: " — body: "),
+        if let range = raw.range(of: LogGrammar.requestBodySeparator),
             let json = try? JSONSerialization.jsonObject(with: Data(raw[range.upperBound...].utf8)),
             let payload = json as? [String: Any]
         {
@@ -188,14 +188,14 @@ public enum LogReader {
                 completionRaw: completionRaw)
         }
         let readable: String
-        if event.evidence.generated, let range = raw.range(of: "generated text:\n") {
+        if event.evidence.generated, let range = raw.range(of: LogGrammar.generatedBodySeparator) {
             readable = String(raw[range.upperBound...])
         } else {
             readable = raw
         }
         var display = readable
-        if let start = display.range(of: "<think>"),
-            let end = display.range(of: "</think>", range: start.upperBound..<display.endIndex)
+        if let start = display.range(of: LogGrammar.reasoningOpen),
+            let end = display.range(of: LogGrammar.reasoningClose, range: start.upperBound..<display.endIndex)
         {
             display.replaceSubrange(
                 start.lowerBound..<end.upperBound, with: "[Reasoning collapsed — available in Structured and Source]\n")

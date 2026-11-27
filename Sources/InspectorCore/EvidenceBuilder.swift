@@ -54,13 +54,13 @@ struct EvidenceBuilder: Sendable {
     }
     mutating func consume(_ record: LogRecord) throws {
         try Task.checkCancellation()
-        if record.body.hasPrefix("Incomplete final record") || record.logger == "unknown" {
+        if record.body.hasPrefix(LogGrammar.incompleteRecordPrefix) || record.logger == LogGrammar.unknownLogger {
             diagnostic(record, title: "Incomplete or unframed record")
             warn("Some source content could not be framed as complete records.")
             return
         }
         if consumeCancellation(record) { return }
-        if record.logger == "omlx.server", record.body.hasPrefix("Incoming POST /v1/chat/completions — body:") {
+        if LogGrammar.incomingRequest.matches(record) {
             completionOpen += 1
             if completionOpen > 1 { completionOverlap = true }
             completionWindow = nil
@@ -72,13 +72,11 @@ struct EvidenceBuilder: Sendable {
             }
             return
         }
-        if record.logger == "omlx.server", record.level == "INFO", record.body.hasPrefix("Chat completion:") {
+        if LogGrammar.completionSummary.matches(record) {
             consumeCompletion(record)
             return
         }
-        if record.logger == "omlx.scheduler",
-            let captures = LogReader.captures(#"^Added request (\S+) with (\d+) prompt tokens"#, record.body)
-        {
+        if let captures = LogGrammar.schedulerAdded.captures(in: record) {
             // Already-attributed active UUIDs are not candidates for this new
             // scheduler admission. Keep matching one unmatched incoming request
             // even while those older requests run. An unattributed active UUID
@@ -104,11 +102,9 @@ struct EvidenceBuilder: Sendable {
             active.insert(captures[0])
             return
         }
-        if record.logger == "omlx.scheduler",
-            let captures = LogReader.captures(#"^Request (\S+) finished:"#, record.body)
-        {
+        if let captures = LogGrammar.schedulerFinished.captures(in: record) {
             if let arrival = scheduler[captures[0]] {
-                if let tokens = LogReader.captures(#"finished: .*, (\d+) tokens"#, record.body)?.first {
+                if let tokens = LogGrammar.finishedTokens.captures(in: record.body)?.first {
                     turns[arrival.turn].events[arrival.event].metrics?.generatedTokens = Int(tokens)
                 }
                 if let start = turns[arrival.turn].events[arrival.event].metrics?.schedulerStart,
@@ -125,9 +121,7 @@ struct EvidenceBuilder: Sendable {
             active.remove(captures[0])
             return
         }
-        if record.logger == "omlx.scheduler",
-            let captures = LogReader.captures(#"^Request (\S+) generated text:"#, record.body)
-        {
+        if let captures = LogGrammar.generatedOutput.captures(in: record) {
             let parts = record.body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
             let body = parts.count > 1 ? String(parts[1]) : ""
             let turn: Int
@@ -157,7 +151,7 @@ struct EvidenceBuilder: Sendable {
                 completionWindow = nil
             }
             // Raw syntax indicates intent only. Structured calls from subsequent history are authoritative for IDs.
-            if body.contains("<|tool_call>") || body.contains("<tool_call>") {
+            if LogGrammar.toolIntentMarkers.contains(where: body.contains) {
                 turns[turn].events[turns[turn].events.count - 1].title = "Generated tool-call intent"
                 turns[turn].events[turns[turn].events.count - 1].note +=
                     " Raw model syntax; structured calls, if later reported, appear separately. Multiline boundaries follow log-header syntax and cannot disambiguate generated text that perfectly imitates a log header."
@@ -172,8 +166,9 @@ struct EvidenceBuilder: Sendable {
     /// Reconstructs one incoming chat-completion request: history continuity,
     /// timeline events, continuation reason, metrics, and the new checkpoint.
     mutating func request(_ record: LogRecord) throws {
-        let payload = try LogReader.json(record)
-        guard let messages = payload["messages"] as? [[String: Any]], !messages.isEmpty else {
+        let request = RequestPayload(raw: try LogReader.json(record))
+        let payload = request.raw
+        guard let messages = request.messages, !messages.isEmpty else {
             throw InspectorError.invalid("Missing messages")
         }
         let hashes = messages.map(LogReader.fingerprint)
@@ -214,15 +209,13 @@ struct EvidenceBuilder: Sendable {
                     id: "t\(record.source.offset)", title: "Request without a user turn", group: group,
                     observed: record.timestamp, events: []))
         }
-        if let format = payload["response_format"] as? [String: Any],
-            let schema = format["json_schema"] as? [String: Any], schema["name"] as? String == "session_title"
-        {
+        if request.isSessionTitle {
             turns[turn].title = "Session title generation (inferred)"
         }
 
-        let model = payload["model"] as? String ?? "Unspecified model"
+        let model = request.model
         let requestNumber = turns[turn].requests + 1
-        let toolCount = (payload["tools"] as? [Any])?.count ?? 0
+        let toolCount = request.toolCount
         let addedMessages = Array(messages.dropFirst(skip))
         let reason = continuationReason(for: addedMessages, matched: prior.matched, allMessages: messages)
         let metrics = requestMetrics(
@@ -308,9 +301,9 @@ struct EvidenceBuilder: Sendable {
         var turn = initialTurn
         let lastSeenUser = seenUsers.last
         for index in skip..<messages.count {
-            let message = messages[index]
-            let role = message["role"] as? String ?? "unknown"
-            let content = LogReader.string(message["content"])
+            let message = RequestPayload.Message(raw: messages[index])
+            let role = message.role
+            let content = message.content
             let notification = role == "user" ? Self.backgroundNotification(content) : nil
             if role == "system" { continue }
             if role == "user" || turn < 0 {
@@ -345,7 +338,7 @@ struct EvidenceBuilder: Sendable {
                                 : ""),
                         evidence: ref))
             } else if role == "tool" {
-                let toolCallID = message["tool_call_id"] as? String
+                let toolCallID = message.toolCallID
                 let eligible = toolCallID.flatMap { calls["\(group):\($0)"] } ?? []
                 let linked =
                     eligible.count == 1 && turns[eligible[0].turn].events[eligible[0].event].linkedEvent == nil
@@ -364,14 +357,13 @@ struct EvidenceBuilder: Sendable {
                 }
                 turns[turn].events.append(event)
             } else if role == "assistant" {
-                if let toolCalls = message["tool_calls"] as? [[String: Any]], !toolCalls.isEmpty {
+                if let toolCalls = message.toolCalls, !toolCalls.isEmpty {
                     for (callIndex, call) in toolCalls.enumerated() {
-                        let function = call["function"] as? [String: Any] ?? [:]
-                        let callID = call["id"] as? String
+                        let callID = call.id
                         let event = InspectorEvent(
                             id: "\(eventID)c\(callIndex)", kind: .call,
-                            title: function["name"] as? String ?? "Unnamed tool",
-                            summary: LogReader.preview(LogReader.string(function["arguments"])),
+                            title: call.name,
+                            summary: LogReader.preview(call.arguments),
                             timestamp: record.timestamp, note: note + " Structured call reported by the agent.",
                             evidence: Evidence(source: record.source, message: index, call: callIndex), toolID: callID)
                         if let callID {
@@ -527,9 +519,9 @@ struct EvidenceBuilder: Sendable {
         return foundHead
     }
     private static func backgroundNotification(_ content: String) -> String? {
-        guard content.contains("[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user.")
+        guard content.contains(LogGrammar.backgroundNotificationMarker)
         else { return nil }
-        return LogReader.captures(#"^\[IMPORTANT: Background process ([A-Za-z0-9_-]+) completed"#, content)?.first
+        return LogGrammar.backgroundProcess.captures(in: content)?.first
     }
     static func elapsed(_ start: String, _ end: String) -> Double? {
         let format = DateFormatter()
