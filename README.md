@@ -2,7 +2,13 @@
 
 A native macOS utility for understanding local oMLX inference logs. Browse user turns, inference requests, model output, and reported tool calls and results, then inspect the original records behind them.
 
-Version **0.3.0** provides both an execution timeline and a full log-record browser. The application reads existing logs; it does not submit inference requests or modify oMLX, agent configuration, or source logs.
+I wrote this utility (with more than a little help from Claude, Codex, and Qwen) because I wanted to make it easier to decompose, read, and follow log records throughout a turn, but not lose any details. 
+
+Log output is read directly from the oMLX generated log file. Does not interfere with oMLX output. Can read logs as they're written or after the fact.
+
+The application reads existing logs; it does not submit inference requests or modify oMLX, agent configuration, or source log data.
+
+Version **0.3.0** provides both an execution timeline and a full log-record browser.
 
 ## Requirements
 
@@ -12,6 +18,18 @@ Version **0.3.0** provides both an execution timeline and a full log-record brow
 - An existing oMLX log. Available detail depends on what was logged: request payloads, scheduler activity, and completion summaries supply different evidence. Missing records cannot be reconstructed.
 
 No third-party packages or running database service are required.
+
+## What it Looks Like
+
+### Per-Execution Log Trace
+
+![Executions](Images/Screenshot 2026-11-27 at 1.02.38 PM.png)
+
+
+
+### Per Log Record Trace
+
+![](Images/Screenshot 2026-11-27 at 1.06.24 PM.png)
 
 ## Build and open
 

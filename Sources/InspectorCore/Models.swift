@@ -1,10 +1,24 @@
 import Foundation
 
 public enum EventKind: String, Sendable, CaseIterable {
-    case user = "User message", request = "Inference request", output = "Model output", call = "Tool call", result = "Tool result", context = "Carried context", diagnostic = "Diagnostic"
-    public var symbol: String { switch self {
-    case .user: "person.fill"; case .request: "cpu"; case .output: "text.bubble"; case .call: "wrench.and.screwdriver"; case .result: "arrow.turn.down.right"; case .context: "text.alignleft"; case .diagnostic: "exclamationmark.triangle"
-    } }
+    case user = "User message"
+    case request = "Inference request"
+    case output = "Model output"
+    case call = "Tool call"
+    case result = "Tool result"
+    case context = "Carried context"
+    case diagnostic = "Diagnostic"
+    public var symbol: String {
+        switch self {
+        case .user: "person.fill"
+        case .request: "cpu"
+        case .output: "text.bubble"
+        case .call: "wrench.and.screwdriver"
+        case .result: "arrow.turn.down.right"
+        case .context: "text.alignleft"
+        case .diagnostic: "exclamationmark.triangle"
+        }
+    }
 }
 public struct SourceRef: Sendable, Hashable {
     public var offset: UInt64
@@ -61,8 +75,8 @@ public struct LogSnapshot: Sendable {
     public var generation: String = ""
     public var hasPartialRecord = false
     public var records: [IndexedLogRecord] = []
-    public var requestCount: Int { turns.reduce(0) { $0 + $1.requests } }
-    public var callCount: Int { turns.reduce(0) { $0 + $1.calls } }
+    public var requestCount: Int { turns.reduce(0) { total, turn in total + turn.requests } }
+    public var callCount: Int { turns.reduce(0) { total, turn in total + turn.calls } }
 }
 public struct EventDetail: Sendable {
     public var readable: String
@@ -94,7 +108,8 @@ public struct RequestContinuation: Sendable {
     public var messageDescription: String {
         guard let retainedMessages else { return "\(totalMessages) messages in context" }
         let added = totalMessages - retainedMessages
-        return "\(added) new message\(added == 1 ? "" : "s") · \(retainedMessages) previous message\(retainedMessages == 1 ? "" : "s") retained"
+        return
+            "\(added) new message\(added == 1 ? "" : "s") · \(retainedMessages) previous message\(retainedMessages == 1 ? "" : "s") retained"
     }
 }
 
@@ -113,7 +128,8 @@ public extension InspectorTurn {
         for event in events {
             if event.kind == .request {
                 number += 1
-                cycles.append(TimelineCycle(id: event.id, number: number, events: [event], completion: event.completion))
+                cycles.append(
+                    TimelineCycle(id: event.id, number: number, events: [event], completion: event.completion))
             } else {
                 if cycles.isEmpty { cycles.append(TimelineCycle(id: id + "-opening", number: nil, events: [])) }
                 cycles[cycles.count - 1].events.append(event)
@@ -140,7 +156,12 @@ public struct RequestMetrics: Sendable, Equatable {
 }
 
 public enum EventFilter: String, Sendable, CaseIterable {
-    case all = "All events", requests = "Requests", tools = "Tools & results", output = "Model output", issues = "Errors & warnings", messages = "Messages"
+    case all = "All events"
+    case requests = "Requests"
+    case tools = "Tools & results"
+    case output = "Model output"
+    case issues = "Errors & warnings"
+    case messages = "Messages"
     public func includes(_ event: InspectorEvent) -> Bool {
         switch self {
         case .all: true

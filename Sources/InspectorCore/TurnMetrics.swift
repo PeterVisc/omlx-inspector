@@ -16,7 +16,8 @@ public struct TurnMetrics: Sendable {
         // Round before splitting to avoid values such as 1m 60.0s.
         let tenths = (elapsedSeconds * 10).rounded()
         if tenths < 600 { return String(format: "%.1f s", tenths / 10) }
-        let minutes = Int(tenths / 600), seconds = tenths.truncatingRemainder(dividingBy: 600) / 10
+        let minutes = Int(tenths / 600)
+        let seconds = tenths.truncatingRemainder(dividingBy: 600) / 10
         if minutes < 60 { return String(format: "%dm %.1fs", minutes, seconds) }
         return String(format: "%dh %dm %.1fs", minutes / 60, minutes % 60, seconds)
     }

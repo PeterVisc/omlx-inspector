@@ -21,7 +21,8 @@ public final class StructuredValue: Identifiable, Sendable {
         return StructuredValue(object, key: "Root", path: "", retainedMessages: retainedMessages)
     }
     private init(_ value: Any, key: String, path: String, retainedMessages: Int?, messageIndex: Int? = nil, toolIndex: Int? = nil) {
-        self.id = path; self.key = key
+        self.id = path
+        self.key = key
         isNewMessage = messageIndex.map { index in retainedMessages.map { index >= $0 } ?? false } ?? false
         let object = value as? [String: Any]
         if let messageIndex {
@@ -30,11 +31,13 @@ public final class StructuredValue: Identifiable, Sendable {
             label = "[\(toolIndex)] \(name)"
         } else { label = key }
         if let object {
-            kind = .object; scalar = nil; literal = nil
+            kind = .object
+            scalar = nil
+            literal = nil
             // Messages are first, while every other original key remains available.
-            let keys = object.keys.sorted { a, b in
-                if path.isEmpty, a == "messages" || b == "messages" { return a == "messages" }
-                return a < b
+            let keys = object.keys.sorted { lhs, rhs in
+                if path.isEmpty, lhs == "messages" || rhs == "messages" { return lhs == "messages" }
+                return lhs < rhs
             }
             children = keys.map { child in
                 let escaped = child.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
@@ -48,7 +51,9 @@ public final class StructuredValue: Identifiable, Sendable {
             } else { hint = "" }
             preview = "\(object.count) field\(object.count == 1 ? "" : "s")" + (hint.isEmpty ? "" : " · " + hint)
         } else if let array = value as? [Any] {
-            kind = .array; scalar = nil; literal = nil
+            kind = .array
+            scalar = nil
+            literal = nil
             children = array.enumerated().map { index, item in
                 StructuredValue(item, key: "[\(index)]", path: path + "/\(index)", retainedMessages: retainedMessages,
                                 messageIndex: path == "/messages" ? index : nil, toolIndex: path == "/tools" ? index : nil)
@@ -59,13 +64,17 @@ public final class StructuredValue: Identifiable, Sendable {
             children = []
             literal = LogReader.pretty(value)
             if let text = value as? String {
-                kind = .string; scalar = text
+                kind = .string
+                scalar = text
                 preview = "\"\(Self.short(text))\""
             } else if value is NSNull {
-                kind = .null; scalar = "null"; preview = "null"
+                kind = .null
+                scalar = "null"
+                preview = "null"
             } else {
                 kind = (value as? NSNumber).map { CFGetTypeID($0) == CFBooleanGetTypeID() } == true ? .boolean : .number
-                scalar = literal; preview = literal ?? ""
+                scalar = literal
+                preview = literal ?? ""
             }
         }
     }
@@ -76,7 +85,8 @@ public final class StructuredValue: Identifiable, Sendable {
     /// Valid JSON for any subtree, including empty containers and original scalar types.
     public func json(indentation: Int = 0) -> String {
         guard isContainer else { return literal ?? "null" }
-        let open = kind == .object ? "{" : "[", close = kind == .object ? "}" : "]"
+        let open = kind == .object ? "{" : "["
+        let close = kind == .object ? "}" : "]"
         guard !children.isEmpty else { return open + close }
         let padding = String(repeating: "  ", count: indentation + 1)
         let values = children.map { child in
@@ -118,7 +128,8 @@ extension LogReader {
             return prefix.split(whereSeparator: \.isWhitespace).joined(separator: " ") + (text.count > limit ? "…" : "")
         }
         for index in (retained ?? 0)..<messages.count {
-            let message = messages[index], role = message["role"] as? String ?? "unknown"
+            let message = messages[index]
+            let role = message["role"] as? String ?? "unknown"
             let description = role == "tool" ? "tool result" : role + " message"
             lines.append("[\(index)] \(retained == nil ? "" : "New ")\(description)")
             let content = string(message["content"])
@@ -128,9 +139,9 @@ extension LogReader {
                 lines.append(role == "tool" ? resultSummary(content) : concise(content))
             }
             for call in message["tool_calls"] as? [[String: Any]] ?? [] {
-                let fn = call["function"] as? [String: Any] ?? [:]
-                let name = string(fn["name"]).isEmpty ? "Unnamed tool" : string(fn["name"])
-                lines.append(concise(name + "(" + string(fn["arguments"]) + ")"))
+                let function = call["function"] as? [String: Any] ?? [:]
+                let name = string(function["name"]).isEmpty ? "Unnamed tool" : string(function["name"])
+                lines.append(concise(name + "(" + string(function["arguments"]) + ")"))
             }
             if content.isEmpty && (message["tool_calls"] as? [Any] ?? []).isEmpty { lines.append("No text content; inspect this message's fields in Structured.") }
             lines.append("")

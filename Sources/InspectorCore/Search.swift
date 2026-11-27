@@ -36,31 +36,31 @@ public extension LogReader {
         return SearchResults(hits: hits, limited: false)
     }
     static func metricsSummary(_ event: InspectorEvent, snapshot: LogSnapshot) -> String {
-        guard let m = event.metrics else { return "" }
+        guard let metrics = event.metrics else { return "" }
         var lines = ["", "", "CONTEXT & EXECUTION"]
-        if let tokens = event.completion?.promptTokens ?? m.promptTokens {
+        if let tokens = event.completion?.promptTokens ?? metrics.promptTokens {
             lines.append("Prompt tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported"); request association inferred")
-            if let priorID = m.previousRequest, !m.possibleReset,
+            if let priorID = metrics.previousRequest, !metrics.possibleReset,
                let prior = snapshot.turns.lazy.flatMap(\.events).first(where: { $0.id == priorID })?.metrics?.promptTokens {
                 let delta = tokens - prior
                 lines.append("Prompt-token change: \(delta >= 0 ? "+" : "")\(delta.formatted())")
             }
         } else { lines.append("Prompt-token count unavailable: no unambiguous scheduler association.") }
-        if let tokens = event.completion?.generatedTokens ?? m.generatedTokens {
+        if let tokens = event.completion?.generatedTokens ?? metrics.generatedTokens {
             lines.append("Generated tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported")")
         }
-        if let duration = m.elapsedSeconds { lines.append(String(format: "Scheduler elapsed: %.3f s · added to finished, not server completion duration", duration)) }
+        if let duration = metrics.elapsedSeconds { lines.append(String(format: "Scheduler elapsed: %.3f s · added to finished, not server completion duration", duration)) }
         if let completion = event.completion {
             lines.append(contentsOf: completionLines(completion))
         } else {
             lines += ["Finish reason: unavailable · no reliably associated server INFO record",
                       "Completion status: unverified · scheduler finish or generated output alone does not establish the server finish reason"]
         }
-        if m.possibleReset {
+        if metrics.possibleReset {
             lines.append("Possible history rewrite, context reset, or instruction change. Comparison uses a unique overlapping history with the same latest user message; continuity is NOT established and conversations were not merged.")
         }
-        if m.previousRequest != nil {
-            lines.append(m.changedFields.isEmpty ? "Request settings and system instructions unchanged." : "Changed request fields: " + m.changedFields.joined(separator: ", "))
+        if metrics.previousRequest != nil {
+            lines.append(metrics.changedFields.isEmpty ? "Request settings and system instructions unchanged." : "Changed request fields: " + metrics.changedFields.joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
     }

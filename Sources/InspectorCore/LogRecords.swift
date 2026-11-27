@@ -12,8 +12,11 @@ public struct IndexedLogRecord: Identifiable, Sendable, Equatable {
     public let requestID: String?
 
     init(_ record: LogRecord) {
-        source = record.source; timestamp = record.timestamp; logger = record.logger
-        level = record.level; context = record.context
+        source = record.source
+        timestamp = record.timestamp
+        logger = record.logger
+        level = record.level
+        context = record.context
         // Bound preview work even for multi-megabyte request/output records.
         let opening = String(record.body.prefix(600))
         summary = LogReader.preview(opening)
@@ -35,7 +38,8 @@ public extension LogSnapshot {
     func record(containing event: InspectorEvent, completion: Bool = false) -> IndexedLogRecord? {
         let offset = completion ? event.completion?.source.offset ?? event.evidence.source.offset : event.evidence.source.offset
         // Source order is stable across live updates; avoid scanning every record per card.
-        var low = 0, high = records.count
+        var low = 0
+        var high = records.count
         while low < high {
             let mid = (low + high) / 2
             if records[mid].source.offset < offset { low = mid + 1 } else { high = mid }

@@ -10,8 +10,11 @@ public struct DisplayBoundary: Sendable {
         let requestID: String?
         let linkedEvent: String?
         init(_ event: InspectorEvent) {
-            evidence = event.evidence; metrics = event.metrics; completion = event.completion
-            requestID = event.requestID; linkedEvent = event.linkedEvent
+            evidence = event.evidence
+            metrics = event.metrics
+            completion = event.completion
+            requestID = event.requestID
+            linkedEvent = event.linkedEvent
         }
     }
     private let generation: String
