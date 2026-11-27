@@ -19,7 +19,7 @@ Launch normally from Finder. Choose **Open Log** (⌘O), then select `server.log
 - **View Options** provides System/Light/Dark appearance and optional carried assistant context.
 - **Reopen Snapshot** (⌘R) includes later log activity. There is no live following in Phase 1.
 
-Timeline selections and expanded summaries are retained during the session. The Structured tree starts fresh when switching events or representations. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
+Timeline selections and expanded summaries are retained during the session. Each event remembers its Structured expanded/collapsed branches and selected field when switching representations, events, or user turns. This state lasts for the current snapshot; reopening the log or restarting the app resets it. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
 
 ## Evidence semantics
 
@@ -68,6 +68,10 @@ The second command adds read-only integration verification against the chosen lo
 - Accessibility labels and native controls are present; full VoiceOver user testing remains outstanding.
 
 See `VERIFICATION.md` for the measured checks and the hands-on acceptance walkthrough. User approval of the look, feel, and interaction model remains outstanding. Do not begin Phase 2 without separate explicit authorization.
+
+## Inspector state refinement (0.1.3)
+
+Structured navigation state is stored separately for each event. Returning to a saved field restores its expanded hierarchy and brings the selection into view. String previews and long-content notices no longer show character counts; field, item, and message counts remain. Complete values and Load more are unchanged.
 
 ## Inspector refinement (0.1.2)
 

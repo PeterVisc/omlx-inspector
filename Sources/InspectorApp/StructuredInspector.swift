@@ -4,12 +4,22 @@ import AppKit
 import InspectorCore
 #endif
 
+/// Stored by event in the workspace, independently of the currently displayed representation.
+@MainActor @Observable final class StructuredViewState {
+    var expandedPaths: Set<String> = ["/messages"]
+    var selectedPath: String?
+}
+
 /// A compact native hierarchy above a separately scrollable complete-value reader.
 /// Expanding nodes never lays out their large string contents.
 struct StructuredInspector: View {
     let root: StructuredValue
     let identity: String
-    @State private var selected: StructuredValue?
+    @Bindable var state: StructuredViewState
+    private var selected: StructuredValue? {
+        guard let path = state.selectedPath else { return nil }
+        return root.node(at: path)
+    }
     @State private var value = ""
     @State private var valueReady = false
     @State private var visibleCharacters = 80000
@@ -23,7 +33,7 @@ struct StructuredInspector: View {
                         Text("NEW = added context").foregroundStyle(.teal)
                     }
                 }.font(.system(size: 10)).foregroundStyle(.secondary).padding(10)
-                NativeOutline(root: root, selection: $selected)
+                NativeOutline(root: root, state: state)
             }.frame(minHeight: 180, idealHeight: 340, maxHeight: .infinity)
             VStack(alignment: .leading, spacing: 0) {
                 if let selected {
@@ -45,7 +55,7 @@ struct StructuredInspector: View {
                         NativeText(text: String(value.prefix(visibleCharacters)), identity: identity + selected.id)
                         if value.count > visibleCharacters {
                             HStack {
-                                Text("\(visibleCharacters.formatted()) of \(value.count.formatted()) characters").font(.caption).foregroundStyle(.secondary)
+                                Text("More content is available.").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Load more") { visibleCharacters += 80000 }.controlSize(.small)
                             }.padding(10)
@@ -73,8 +83,8 @@ struct StructuredInspector: View {
 
 struct NativeOutline: NSViewRepresentable {
     let root: StructuredValue
-    @Binding var selection: StructuredValue?
-    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+    let state: StructuredViewState
+    func makeCoordinator() -> Coordinator { Coordinator(state: state) }
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true; scroll.autohidesScrollers = true
         let outline = NSOutlineView()
@@ -92,17 +102,39 @@ struct NativeOutline: NSViewRepresentable {
     }
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let outline = scroll.documentView as? NSOutlineView else { return }
-        context.coordinator.selection = $selection
-        guard context.coordinator.root !== root else { return }
-        context.coordinator.root = root
+        let coordinator = context.coordinator
+        guard coordinator.root !== root else { return }
+        coordinator.restoring = true
+        defer { coordinator.restoring = false }
+        coordinator.root = root
         outline.reloadData()
-        if let messages = context.coordinator.roots.first(where: { $0.id == "/messages" }) { outline.expandItem(messages) }
+        func restore(_ nodes: [StructuredValue]) {
+            for node in nodes where state.expandedPaths.contains(node.id) {
+                outline.expandItem(node)
+                restore(node.children)
+            }
+        }
+        restore(coordinator.roots)
+        if let path = state.selectedPath, let node = root.node(at: path) {
+            let row = outline.row(forItem: node)
+            if row >= 0 {
+                outline.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                outline.scrollRowToVisible(row)
+            }
+        }
+    }
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) {
+        // View teardown must not overwrite the saved event state with a deselection.
+        coordinator.restoring = true
+        (scroll.documentView as? NSOutlineView)?.delegate = nil
+        (scroll.documentView as? NSOutlineView)?.dataSource = nil
     }
     @MainActor final class Coordinator: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
         var root: StructuredValue?
-        var selection: Binding<StructuredValue?>
+        let state: StructuredViewState
+        var restoring = false
         var roots: [StructuredValue] { guard let root else { return [] }; return root.kind == .object ? root.children : [root] }
-        init(selection: Binding<StructuredValue?>) { self.selection = selection }
+        init(state: StructuredViewState) { self.state = state }
         func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
             (item as? StructuredValue)?.children.count ?? roots.count
         }
@@ -138,10 +170,16 @@ struct NativeOutline: NSViewRepresentable {
             return cell
         }
         func outlineViewSelectionDidChange(_ notification: Notification) {
-            guard let outline = notification.object as? NSOutlineView else { return }
-            let node = outline.item(atRow: outline.selectedRow) as? StructuredValue
-            // Defer changes triggered during AppKit's initial reload out of the SwiftUI update.
-            Task { @MainActor in self.selection.wrappedValue = node }
+            guard !restoring, let outline = notification.object as? NSOutlineView else { return }
+            state.selectedPath = (outline.item(atRow: outline.selectedRow) as? StructuredValue)?.id
+        }
+        func outlineViewItemDidExpand(_ notification: Notification) {
+            guard !restoring, let node = notification.userInfo?["NSObject"] as? StructuredValue else { return }
+            state.expandedPaths.insert(node.id)
+        }
+        func outlineViewItemDidCollapse(_ notification: Notification) {
+            guard !restoring, let node = notification.userInfo?["NSObject"] as? StructuredValue else { return }
+            state.expandedPaths.remove(node.id)
         }
     }
 }

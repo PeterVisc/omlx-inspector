@@ -4,12 +4,12 @@
 
 - Installed native application: `/Users/petervisc/Applications/oMLX Inspector.app`
 - Source: `/Users/petervisc/git_root/omlx-inspector`
-- Version: 0.1.2 (3), arm64, macOS 27+
+- Version: 0.1.3 (4), arm64, macOS 27+
 - Status: implemented and ready for Peter's hands-on UX review. User acceptance is pending. Phase 2 has not begun.
 
 ## Automated verification
 
-24 XCTest cases passed with zero failures, including the optional integration test against the actual existing oMLX server log.
+25 XCTest cases passed with zero failures, including the optional integration test against the actual existing oMLX server log.
 
 Coverage includes:
 
@@ -34,6 +34,15 @@ Coverage includes:
 
 The latest local integration test reconstructed **45 requests, 45 generated outputs, and 40 structured tool calls** across **13 navigation entries**. It loaded every event's evidence successfully in approximately **1.10 seconds**, including presentation-tree construction. This is not an end-to-end UI latency measurement.
 
+## Inspector state refinement — version 0.1.3
+
+- Verified a deeply nested selection (`/messages/6/tool_calls/0/function/arguments`) and all five expanded ancestors survive Structured → Readable → Source → Structured.
+- Verified Request 2 restores this state after visiting Request 1 and after visiting another user turn.
+- Verified Request 1 independently preserves a deliberately collapsed messages array and its selected model field, without inheriting Request 2's expansion.
+- Verified string character counts are absent while message, item, and field counts remain. The long-content notice now says “More content is available.” and retains Load more.
+- Added a regression test resolving saved paths against a freshly parsed tree, including escaped keys, missing fields, and array-index collisions. All 25 tests pass, including the real-log checks.
+- Built, installed, signature-verified, and launched version 0.1.3. Current snapshot state is kept in memory only; reopening the log or restarting the app resets it. Exact scroll offsets and loaded long-text increments are not persisted.
+
 ## Inspector refinement — version 0.1.2
 
 - Verified the real **2026-11-20 15:16:15.578 Request 2**: eight messages, six retained, `[6] assistant` and `[7] tool` marked NEW, 21 available tools, the terminal date call, and the exact reported date in Readable.
@@ -44,7 +53,7 @@ The latest local integration test reconstructed **45 requests, 45 generated outp
 - Direct native UI checks: eight compact message rows visible by default; new-message labeling; assistant/tool expansion; complete system-prompt access; nested tool definition/function/parameter navigation; Left/Right expansion and collapse; complete long-value access through two Load more actions; original TRACE access.
 - Light and dark appearances were visually verified, including selected NEW rows. Native selection now uses contrasting text. System appearance was restored, and the installed app was left on Request 2 with the new assistant message selected. A local screenshot is saved at `Screenshots/inspector-structured-v0.1.2.png` and excluded from version control.
 - Repeated native expansion/collapse remained responsive during these checks. This is observed responsiveness, not a formal frame-time benchmark. Tree nodes are immutable and prebuilt off the main thread; expanding them only adds outline rows, never inline long-text layouts.
-- Structured selection and expansion reset when changing events or representations. Strings containing JSON are kept as original strings rather than recursively reinterpreted. Non-JSON output uses the existing text viewer. Full VoiceOver user testing remains outstanding.
+- As of 0.1.3, Structured selection and expansion persist across events and representations within the current snapshot. Strings containing JSON are kept as original strings rather than recursively reinterpreted. Non-JSON output uses the existing text viewer. Full VoiceOver user testing remains outstanding.
 
 
 ## Timeline refinement — version 0.1.1

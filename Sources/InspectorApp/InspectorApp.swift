@@ -18,6 +18,7 @@ import InspectorCore
     var appearance = "System"
     var mode = "Readable"
     var expandedEvents: Set<String> = []
+    var structuredStates: [String: StructuredViewState] = [:]
     var visibleCharacters = 80000
     var loadSeconds: Double = 0
     private var task: Task<Void, Never>?
@@ -46,7 +47,7 @@ import InspectorCore
             do {
                 let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
                 guard !Task.isCancelled else { return }
-                snapshot = result; remembered = [:]; detail = nil; eventID = nil
+                snapshot = result; remembered = [:]; structuredStates = [:]; detail = nil; eventID = nil
                 turnID = result.turns.first(where: { $0.requests > 1 })?.id ?? result.turns.first?.id
                 loadSeconds = Date().timeIntervalSince(start); loading = false; selectTurn()
             } catch {
@@ -70,6 +71,7 @@ import InspectorCore
             do {
                 let value = try await Task.detached(priority: .userInitiated) { try LogReader.detail(event, snapshot: snapshot) }.value
                 guard !Task.isCancelled else { return }
+                if structuredStates[event.id] == nil { structuredStates[event.id] = StructuredViewState() }
                 detail = value; detailLoading = false
             } catch {
                 guard !Task.isCancelled else { return }
@@ -257,13 +259,13 @@ struct InspectorWindow: View {
                 if workspace.detailLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
                 else if let error = workspace.detailError {
                     ContentUnavailableView("Source unavailable", systemImage: "exclamationmark.triangle", description: Text(error))
-                } else if workspace.mode == "Structured", let tree = workspace.detail?.tree {
-                    StructuredInspector(root: tree, identity: e.id).id(e.id)
+                } else if workspace.mode == "Structured", let tree = workspace.detail?.tree, let state = workspace.structuredStates[e.id] {
+                    StructuredInspector(root: tree, identity: e.id, state: state).id(e.id)
                 } else {
                     NativeText(text: String(workspace.text.prefix(workspace.visibleCharacters)), identity: "\(e.id)-\(workspace.mode)")
                     if workspace.text.count > workspace.visibleCharacters {
                         HStack {
-                            Text("Showing \(workspace.visibleCharacters.formatted()) of \(workspace.text.count.formatted()) characters").font(.caption).foregroundStyle(.secondary)
+                            Text("More content is available.").font(.caption).foregroundStyle(.secondary)
                             Spacer()
                             Button("Load more") { workspace.visibleCharacters += 80000 }.controlSize(.small)
                         }.padding(10)

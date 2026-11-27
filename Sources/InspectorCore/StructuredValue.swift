@@ -60,7 +60,7 @@ public final class StructuredValue: Identifiable, Sendable {
             literal = LogReader.pretty(value)
             if let text = value as? String {
                 kind = .string; scalar = text
-                preview = "\(text.count.formatted()) characters · \"\(Self.short(text))\""
+                preview = "\"\(Self.short(text))\""
             } else if value is NSNull {
                 kind = .null; scalar = "null"; preview = "null"
             } else {
@@ -83,6 +83,14 @@ public final class StructuredValue: Identifiable, Sendable {
             padding + (kind == .object ? LogReader.pretty(child.key) + ": " : "") + child.json(indentation: indentation + 1)
         }
         return open + "\n" + values.joined(separator: ",\n") + "\n" + String(repeating: "  ", count: indentation) + close
+    }
+    /// Resolve saved JSON-pointer identities against a freshly loaded detail tree.
+    public func node(at path: String) -> StructuredValue? {
+        if id == path { return self }
+        for child in children where path == child.id || path.hasPrefix(child.id + "/") {
+            if let match = child.node(at: path) { return match }
+        }
+        return nil
     }
     public var completeText: String { kind == .string ? scalar ?? "" : json() }
 }
@@ -114,7 +122,7 @@ extension LogReader {
             lines.append("[\(index)] \(retained == nil ? "" : "New ")\(description)")
             let content = string(message["content"])
             if role == "system" || role == "developer" {
-                lines.append("Instructions · \(content.count.formatted()) characters")
+                lines.append("Instructions · complete text in Structured")
             } else if !content.isEmpty {
                 lines.append(role == "tool" ? resultSummary(content) : concise(content))
             }

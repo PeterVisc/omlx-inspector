@@ -25,6 +25,19 @@ final class StructuredTests: XCTestCase {
         XCTAssertEqual(LogReader.fingerprint(reconstructed), LogReader.fingerprint(object))
         for node in nodes { XCTAssertNoThrow(try JSONSerialization.jsonObject(with: Data(node.json().utf8), options: [.fragmentsAllowed])) }
     }
+    func testSavedPathsResolveAgainstFreshTreeWithoutIndexOrEscapingCollisions() throws {
+        let json = #"{"messages":[{"role":"system","content":"Instructions"},{"role":"tool","content":"Result"}],"a/b":{"~key":"Value"},"a":{"b":"Different"}}"#
+        let original = try StructuredValue.parse(json)
+        let rebuilt = try StructuredValue.parse(json)
+        for node in flatten(original) {
+            let restored = try XCTUnwrap(rebuilt.node(at: node.id))
+            XCTAssertEqual(restored.completeText, node.completeText)
+            XCTAssertFalse(restored === node)
+        }
+        XCTAssertEqual(rebuilt.node(at: "/a~1b/~0key")?.completeText, "Value")
+        XCTAssertNil(rebuilt.node(at: "/messages/10/content"))
+        XCTAssertNil(rebuilt.node(at: "/messages/1/missing"))
+    }
     func testUnknownComparisonDoesNotMarkMessagesNew() throws {
         let tree = try StructuredValue.parse(#"{"messages":[{"role":"user","content":"Hi"}],"tools":[]}"#)
         XCTAssertFalse(flatten(tree).contains(where: \.isNewMessage))
