@@ -17,7 +17,6 @@ import InspectorCore
     var showContext = false
     var appearance = "System"
     var mode = "Readable"
-    var expandedEvents: Set<String> = []
     var structuredStates: [String: StructuredViewState] = [:]
     var visibleCharacters = 80000
     var loadSeconds: Double = 0
@@ -200,8 +199,7 @@ struct InspectorWindow: View {
                                 ForEach(cycle.events) { event in
                                     EventRow(event: event, selected: workspace.eventID == event.id,
                                              inCycle: cycle.number != nil,
-                                             lastInCycle: cycle.events.last?.id == event.id,
-                                             expanded: Binding(get: { workspace.expandedEvents.contains(event.id) }, set: { if $0 { workspace.expandedEvents.insert(event.id) } else { workspace.expandedEvents.remove(event.id) } }))
+                                             lastInCycle: cycle.events.last?.id == event.id)
                                         .tag(event.id).id(event.id).listRowSeparator(.hidden)
                                         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
                                 }
@@ -295,7 +293,6 @@ struct EventRow: View {
     let selected: Bool
     let inCycle: Bool
     let lastInCycle: Bool
-    @Binding var expanded: Bool
     private var color: Color { switch event.kind {
     case .user: .blue; case .request: .purple; case .output: .teal; case .call: .orange; case .result: .teal; case .context: .gray; case .diagnostic: .orange
     } }
@@ -332,12 +329,11 @@ struct EventRow: View {
                 if let continuation = event.continuation {
                     Text(continuation.messageDescription).font(.system(size: 11, weight: .medium)).opacity(0.85)
                 }
-                Text(event.summary.isEmpty ? "No text content" : event.summary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(expanded ? nil : 2).opacity(0.78)
+                Text(event.summary.isEmpty ? "No text content" : event.summary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(2).opacity(0.78)
                 HStack(spacing: 6) {
                     Text(event.kind.rawValue.uppercased()).font(.system(size: 8, weight: .bold)).tracking(0.8).opacity(0.6)
                     if event.kind == .call { Text(event.linkedEvent == nil ? "· Result not observed" : "· Reported result available").font(.system(size: 9)).opacity(0.7) }
                     Spacer()
-                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.plain).font(.system(size: 9)).help(expanded ? "Collapse summary" : "Expand summary").accessibilityLabel(expanded ? "Collapse summary" : "Expand summary")
                 }
             }
         }.padding(12).background(selected ? Color.accentColor.opacity(0.06) : Color.primary.opacity(event.kind == .request ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 9))

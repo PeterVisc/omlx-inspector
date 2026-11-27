@@ -4,7 +4,7 @@
 
 - Installed native application: `/Users/petervisc/Applications/oMLX Inspector.app`
 - Source: `/Users/petervisc/git_root/omlx-inspector`
-- Version: 0.1.3 (4), arm64, macOS 27+
+- Version: 0.1.4 (5), arm64, macOS 27+
 - Status: implemented and ready for Peter's hands-on UX review. User acceptance is pending. Phase 2 has not begun.
 
 ## Automated verification
@@ -33,6 +33,10 @@ Coverage includes:
 - New user messages taking precedence over older tool results in continuation descriptions.
 
 The latest local integration test reconstructed **45 requests, 45 generated outputs, and 40 structured tool calls** across **13 navigation entries**. It loaded every event's evidence successfully in approximately **1.10 seconds**, including presentation-tree construction. This is not an end-to-end UI latency measurement.
+
+## Timeline card cleanup — version 0.1.4
+
+Removed the per-card summary expander and its unused state. Timeline summaries retain their compact two-line presentation; full content remains in the Inspector. Built and signature-verified the installed app, opened the real log, and confirmed timeline cards no longer expose expander controls while Structured's disclosure controls remain available. No data or correlation changes; no additional tests were needed for this control removal.
 
 ## Inspector state refinement — version 0.1.3
 
