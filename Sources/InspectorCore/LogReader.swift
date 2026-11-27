@@ -71,17 +71,20 @@ public enum LogReader {
         guard let update = try index.refresh() else { throw InspectorError.invalid("Unable to index source.") }
         return update.snapshot
     }
-    public static func detail(_ event: InspectorEvent, snapshot: LogSnapshot, includeTree: Bool = true) throws -> EventDetail {
-        try Task.checkCancellation()
+    static func sourceText(_ source: SourceRef, snapshot: LogSnapshot) throws -> String {
         let (size, inode, modified) = try metadata(snapshot.url)
         guard inode == snapshot.inode, size >= snapshot.size, size != snapshot.size || modified == snapshot.modified else { throw InspectorError.invalid("The source was replaced, truncated, or rewritten. Reopen the log before inspecting its evidence.") }
-        let source = event.evidence.source
         let h = try FileHandle(forReadingFrom: snapshot.url); defer { try? h.close() }
         try h.seek(toOffset: source.offset)
         let data = try h.read(upToCount: source.length) ?? Data()
         guard data.count == source.length else { throw InspectorError.invalid("Source content is no longer available. Reopen the log.") }
         guard SHA256.hash(data: data).description == source.digest else { throw InspectorError.invalid("This source record has changed since the snapshot was opened. Reopen the log.") }
-        let raw = String(decoding: data, as: UTF8.self)
+        return String(decoding: data, as: UTF8.self)
+    }
+    public static func detail(_ event: InspectorEvent, snapshot: LogSnapshot, includeTree: Bool = true) throws -> EventDetail {
+        try Task.checkCancellation()
+        let raw = try sourceText(event.evidence.source, snapshot: snapshot)
+        let completionRaw = try event.completion.map { try sourceText($0.source, snapshot: snapshot) }
         if let range = raw.range(of: " — body: "), let obj = try? JSONSerialization.jsonObject(with: Data(raw[range.upperBound...].utf8)), let x = obj as? [String: Any] {
             if let index = event.evidence.message, let messages = x["messages"] as? [[String: Any]], messages.indices.contains(index) {
                 let m = messages[index]
@@ -102,7 +105,7 @@ public enum LogReader {
                 } else if let parsed = try? JSONSerialization.jsonObject(with: Data(readable.utf8)) { readable = pretty(parsed) }
                 return EventDetail(readable: readable, structured: pretty(m), raw: raw, tree: includeTree ? try? StructuredValue.parse(pretty(m)) : nil)
             }
-            return EventDetail(readable: event.kind == .request ? requestSummary(x, continuation: event.continuation) + metricsSummary(event, snapshot: snapshot) : pretty(x), structured: pretty(x), raw: raw, tree: includeTree ? try? StructuredValue.parse(pretty(x), retainedMessages: event.continuation?.retainedMessages) : nil)
+            return EventDetail(readable: event.kind == .request ? requestSummary(x, continuation: event.continuation) + metricsSummary(event, snapshot: snapshot) : pretty(x), structured: pretty(x), raw: raw, tree: includeTree ? try? StructuredValue.parse(pretty(x), retainedMessages: event.continuation?.retainedMessages) : nil, completionRaw: completionRaw)
         }
         let readable: String
         if event.evidence.generated, let range = raw.range(of: "generated text:\n") { readable = String(raw[range.upperBound...]) }
@@ -111,6 +114,6 @@ public enum LogReader {
         if let start = display.range(of: "<think>"), let end = display.range(of: "</think>", range: start.upperBound..<display.endIndex) {
             display.replaceSubrange(start.lowerBound..<end.upperBound, with: "[Reasoning collapsed — available in Structured and Source]\n")
         }
-        return EventDetail(readable: display, structured: readable, raw: raw, tree: includeTree ? try? StructuredValue.parse(readable) : nil)
+        return EventDetail(readable: display + completionSummary(event.completion), structured: readable, raw: raw, tree: includeTree ? try? StructuredValue.parse(readable) : nil, completionRaw: completionRaw)
     }
 }

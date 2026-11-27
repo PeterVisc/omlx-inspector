@@ -32,6 +32,13 @@ public struct InspectorEvent: Identifiable, Sendable {
     public var requestID: String? = nil
     public var continuation: RequestContinuation? = nil
     public var metrics: RequestMetrics? = nil
+    public var completion: InferenceCompletion? = nil
+    public var compactSummary: String {
+        guard kind == .request else { return summary }
+        let text = summary.replacingOccurrences(of: " tool definitions", with: " tools")
+        guard let tokens = completion?.promptTokens ?? metrics?.promptTokens else { return text }
+        return text + " · \(tokens.formatted()) prompt tokens"
+    }
     public var isIssue: Bool { kind == .diagnostic || (kind == .result && summary.hasPrefix("Reported error")) }
 }
 public struct InspectorTurn: Identifiable, Sendable {
@@ -61,6 +68,7 @@ public struct EventDetail: Sendable {
     public var structured: String
     public var raw: String
     public var tree: StructuredValue? = nil
+    public var completionRaw: String? = nil
 }
 public enum InspectorError: LocalizedError {
     case invalid(String)
@@ -85,6 +93,7 @@ public struct TimelineCycle: Identifiable, Sendable {
     public var id: String
     public var number: Int?
     public var events: [InspectorEvent]
+    public var completion: InferenceCompletion? = nil
 }
 public extension InspectorTurn {
     func timelineCycles(showContext: Bool) -> [TimelineCycle] {
@@ -93,7 +102,7 @@ public extension InspectorTurn {
         for event in events {
             if event.kind == .request {
                 number += 1
-                cycles.append(TimelineCycle(id: event.id, number: number, events: [event]))
+                cycles.append(TimelineCycle(id: event.id, number: number, events: [event], completion: event.completion))
             } else {
                 if cycles.isEmpty { cycles.append(TimelineCycle(id: id + "-opening", number: nil, events: [])) }
                 cycles[cycles.count - 1].events.append(event)
@@ -108,6 +117,7 @@ public extension InspectorTurn {
 }
 
 public struct RequestMetrics: Sendable, Equatable {
+    public var model: String?
     public var previousRequest: String?
     public var changedFields: [String] = []
     public var comparisonInferred = false

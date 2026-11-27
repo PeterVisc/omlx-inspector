@@ -168,6 +168,10 @@ struct InspectorWindow: View {
                                         Image(systemName: number == 1 ? "arrow.turn.down.right" : "arrow.down")
                                         Text("INFERENCE \(number)").tracking(1)
                                         Rectangle().fill(Color.primary.opacity(0.10)).frame(height: 1)
+                                        Label(cycle.completion?.label ?? "Finish unavailable", systemImage: cycle.completion == nil ? "questionmark.circle" : "link")
+                                            .font(.system(size: 10, weight: .medium)).lineLimit(1)
+                                            .foregroundStyle(cycle.completion?.finishReason == "length" ? Color.orange : Color.secondary)
+                                            .help(cycle.completion.map { "finish_reason=\($0.finishReason ?? "unavailable") · reported by oMLX. " + $0.association } ?? "No reliably associated server completion record. Scheduler stop is not a server finish reason.")
                                     }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                                         .padding(.top, 12).padding(.bottom, 6)
                                 }
@@ -223,6 +227,7 @@ struct InspectorWindow: View {
     private var inspector: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let e = workspace.event {
+                let displayedSource = workspace.mode == "Source" && workspace.completionSource ? e.completion?.source ?? e.evidence.source : e.evidence.source
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("INSPECTOR").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
@@ -233,7 +238,7 @@ struct InspectorWindow: View {
                     Text(e.note).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if let id = e.toolID ?? e.requestID { Text(id).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).foregroundStyle(.secondary) }
                     HStack {
-                        Text("Lines \(e.evidence.source.line)–\(e.evidence.source.endLine)")
+                        Text("Lines \(displayedSource.line)–\(displayedSource.endLine)")
                         Spacer()
                         if e.metrics?.previousRequest != nil {
                             Button(e.metrics?.possibleReset == true ? "Comparison candidate →" : "Previous request →") { workspace.previousRequest() }.buttonStyle(.link)
@@ -243,6 +248,12 @@ struct InspectorWindow: View {
                     Picker("Representation", selection: $workspace.mode) {
                         Text("Readable").tag("Readable"); Text("Structured").tag("Structured"); Text("Source").tag("Source")
                     }.pickerStyle(.segmented).labelsHidden()
+                    if workspace.mode == "Source", e.completion != nil {
+                        Picker("Source record", selection: $workspace.completionSource) {
+                            Text("Original event").tag(false)
+                            Text("Completion INFO").tag(true)
+                        }.pickerStyle(.segmented).labelsHidden()
+                    }
                     Text(workspace.mode == "Readable" ? "Understand · a concise interpretation" : workspace.mode == "Structured" ? "Investigate · explore the parsed fields" : "Verify · the original log record")
                         .font(.system(size: 10)).foregroundStyle(.secondary)
                 }.padding(18)
@@ -253,7 +264,7 @@ struct InspectorWindow: View {
                 } else if workspace.mode == "Structured", let tree = workspace.detail?.tree, let state = workspace.structuredStates[e.id] {
                     StructuredInspector(root: tree, identity: e.id, state: state).id(e.id)
                 } else {
-                    NativeText(text: String(workspace.text.prefix(workspace.visibleCharacters)), identity: "\(e.id)-\(workspace.mode)")
+                    NativeText(text: String(workspace.text.prefix(workspace.visibleCharacters)), identity: "\(e.id)-\(workspace.mode)-\(workspace.mode == "Source" && workspace.completionSource)")
                     if workspace.text.count > workspace.visibleCharacters {
                         HStack {
                             Text("More content is available.").font(.caption).foregroundStyle(.secondary)
@@ -324,7 +335,7 @@ struct EventRow: View {
                 if let continuation = event.continuation {
                     Text(continuation.messageDescription).font(.system(size: 11, weight: .medium)).opacity(0.85)
                 }
-                Text(event.summary.isEmpty ? "No text content" : event.summary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(2).opacity(0.78)
+                Text(event.compactSummary.isEmpty ? "No text content" : event.compactSummary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(2).opacity(0.78)
                 HStack(spacing: 6) {
                     Text(event.kind.rawValue.uppercased()).font(.system(size: 8, weight: .bold)).tracking(0.8).opacity(0.6)
                     if event.kind == .call { Text(event.linkedEvent == nil ? "· Result not observed" : "· Reported result available").font(.system(size: 9)).opacity(0.7) }

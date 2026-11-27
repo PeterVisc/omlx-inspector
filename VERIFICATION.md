@@ -1,3 +1,41 @@
+# Inference completion refinement — November 21, 2026
+
+## Delivery
+
+Version **0.2.1 (8)** is built, installed, signature-verified, and running at `/Users/petervisc/Applications/oMLX Inspector.app`. This is a focused Phase 2 refinement: existing event types, execution groups, tool relationships, and timeline navigation remain intact. No completion cards were added.
+
+## Evidence and correlation
+
+- Inspected actual native INFO, scheduler, and TRACE records, plus the installed oMLX server's completion logging code. All nine Qwen scheduler finishes say `stop`, while the server reports eight `tool_calls` and one `stop`; only the server value supplies the completion label.
+- Association remains explicitly inferred because server INFO lacks a request UUID. It requires one isolated incoming-to-summary lifecycle, an unambiguous scheduler association, UUID-linked finish/output, identical model and prompt/generated counts, and consistent timing. Overlap, missing links, count/model disagreement, or an out-of-window summary leaves completion metadata unavailable.
+- Timing permits at most five seconds from output to INFO and 0.02 seconds of duration rounding. Reported server duration is bounded by scheduler elapsed and incoming-to-summary time. This accommodates the first Qwen request's model-loading delay without conflating the timings.
+- A missing summary can conservatively prevent subsequent associations until outstanding lifecycles drain or a new source generation starts. This is an intentional false-negative preference; it does not shift summaries onto later requests.
+- Completion source references have independent byte-range/SHA-256 checks. Source offers Original event and Completion INFO; original request JSON, generated output, and Structured trees are unchanged.
+
+## Automated verification
+
+**50 tests passed, zero failures; one optional multi-gigabyte test skipped** (51 discovered, release suite, 2.28 seconds). Both real-log test inputs were enabled. The prior Phase 2 large-file verification remains historical evidence; it was not repeated for this targeted change.
+
+- Actual November 21 Qwen: nine known request UUIDs matched independently against expected prompt tokens, generated tokens, durations, finish reasons, output associations, and original INFO records. Eight `tool_calls`, then one `stop`. Indexing plus all nine request-detail/tree reads took approximately **0.31 seconds** in the test process.
+- Actual November 20 Gemma: the tool-call inference reports **15,165 prompt tokens / 12 generated / 0.99 s / tool_calls**; Request 2 reports **15,214 / 32 / 1.02 s / stop**, with a derived **+49** prompt-token change. Scheduler elapsed remains separately available (0.929 s and 0.975 s respectively). Contrary to a possible assumption, these Gemma completions are present in this native log.
+- Synthetic checks cover unknown finish reasons, missing finish reason, malformed/missing summary, duplicate summary, model/token/timing mismatch, concurrent requests, HTTP-lifetime overlap after scheduler finish, recovery after overlapping lifecycles drain, and missing summaries not shifting associations.
+- Incremental partial/provisional completion is equivalent to full indexing, keeps event identity, and adds no events. Completion-record rewrites fail digest validation independently of the unchanged request record.
+- Existing reconstruction, Structured round-trip/large-request, message deltas, search, filtering, rotation, cancellation, and incremental-reading tests passed.
+
+## Native application verification
+
+- Right-aligned subtle Tool calls/Stop labels and compact prompt counts were visually checked on the real Qwen timeline, including the final Stop header. The 59-event timeline remains 59 events.
+- Readable displayed the exact counts, completion duration/reason/status, distinct scheduler elapsed, inferred association, and tool-execution qualification.
+- Source → Completion INFO displayed the exact first Qwen summary, including additional original INFO fields; Original event remained the original TRACE request. Its displayed source line range switched accordingly.
+- Large Qwen Request 9 (30 messages, 20 tool definitions, 95,895 prompt tokens) remained navigable. Tool definitions expanded, and expanded state/selected tools field survived Readable → Structured switching. The earlier Gemma Request 2 still exposed eight messages and the two NEW messages.
+- Selecting the final request in a manually scrolled timeline left its scroll position at 1.0. Existing stationary card selection was preserved.
+- A project-owned disposable log first displayed Finish unavailable and unverified status despite scheduler `stop`. Appending its INFO completion while monitoring automatically updated the selected request and header to Stop, without introducing a card.
+- Final installed build was relaunched, verified on Gemma, and left on real Qwen Request 1 in Readable with monitoring active and automatic following paused.
+
+No Hermes/oMLX source, configuration, actual logs, or existing utilities were modified. UI responsiveness was exercised interactively; no formal end-to-end latency or prolonged concurrency soak claim is made. One transient accessibility read failed while changing representation; a fresh read confirmed the correct retained state and subsequent checks completed.
+
+---
+
 # Phase 2 verification — November 20, 2026
 
 ## Delivery

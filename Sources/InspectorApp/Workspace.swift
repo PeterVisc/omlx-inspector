@@ -27,6 +27,7 @@ import InspectorCore
     var rotatedSources: [URL] = []
     var pendingReplacement: LogSnapshot?
     var structuredStates: [String: StructuredViewState] = [:]
+    var completionSource = false
     var visibleCharacters = 80000
     var loadSeconds: Double = 0
     var query = ""
@@ -57,7 +58,7 @@ import InspectorCore
     }
     var text: String {
         guard let detail else { return "" }
-        if mode == "Source" { return detail.raw }
+        if mode == "Source" { return completionSource ? detail.completionRaw ?? detail.raw : detail.raw }
         if mode == "Structured" { return detail.structured }
         return detail.readable
     }
@@ -149,7 +150,7 @@ import InspectorCore
         newEvents += max(0, update.snapshot.turns.reduce(0, { $0 + $1.events.count }) - oldCount)
         if following { followLatest() }
         else if event == nil, let turn { eventID = turn.events.last?.id; selectEvent() }
-        else if event?.evidence != oldEvent?.evidence || event?.metrics != oldEvent?.metrics || event?.linkedEvent != oldEvent?.linkedEvent { selectEvent() }
+        else if event?.evidence != oldEvent?.evidence || event?.metrics != oldEvent?.metrics || event?.completion != oldEvent?.completion || event?.linkedEvent != oldEvent?.linkedEvent { selectEvent() }
     }
     private func adopt(_ next: LogSnapshot) {
         snapshot = next; pendingReplacement = nil; remembered = [:]; structuredStates = [:]
@@ -181,7 +182,7 @@ import InspectorCore
         else { timelinePage = 0 }
     }
     func selectEvent() {
-        detailTask?.cancel(); detail = nil; detailError = nil; visibleCharacters = 80000
+        detailTask?.cancel(); detail = nil; detailError = nil; visibleCharacters = 80000; completionSource = false
         guard let event, let snapshot else { detailLoading = false; return }
         if let turnID { remembered[turnID] = event.id }
         let defaults = UserDefaults.standard

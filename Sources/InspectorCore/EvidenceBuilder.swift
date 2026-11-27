@@ -14,6 +14,9 @@ struct EvidenceBuilder: Sendable {
     var scheduler: [String: (turn: Int, event: Int)] = [:]
     var calls: [String: [(turn: Int, event: Int)]] = [:]
     var diagnostics: Int? = nil
+    var completionOpen = 0
+    var completionOverlap = false
+    var completionWindow: CompletionWindow?
 
     mutating func warn(_ message: String) { if !warnings.contains(message) { warnings.append(message) } }
 
@@ -30,6 +33,9 @@ struct EvidenceBuilder: Sendable {
             diagnostic(r, title: "Incomplete or unframed record"); warn("Some source content could not be framed as complete records."); return
         }
         if r.logger == "omlx.server", r.body.hasPrefix("Incoming POST /v1/chat/completions — body:") {
+            completionOpen += 1
+            if completionOpen > 1 { completionOverlap = true }
+            completionWindow = nil
             do { try request(r) } catch {
                 diagnostic(r, title: "Request could not be decoded")
                 warn("At least one request body could not be decoded.")
@@ -38,15 +44,22 @@ struct EvidenceBuilder: Sendable {
             }
             return
         }
+        if r.logger == "omlx.server", r.level == "INFO", r.body.hasPrefix("Chat completion:") {
+            consumeCompletion(r); return
+        }
         if r.logger == "omlx.scheduler", let m = LogReader.captures(#"^Added request (\S+) with (\d+) prompt tokens"#, r.body) {
             if pending.count == 1 && active.isEmpty {
                 let p = pending[0]; scheduler[m[0]] = p
+                if completionWindow?.turn == p.turn && completionWindow?.event == p.event {
+                    completionWindow?.schedulerID = m[0]
+                } else { completionWindow = nil }
                 turns[p.turn].events[p.event].requestID = m[0]
                 turns[p.turn].events[p.event].metrics?.promptTokens = Int(m[1])
                 turns[p.turn].events[p.event].metrics?.schedulerStart = r.timestamp
                 turns[p.turn].events[p.event].note += " Scheduler association inferred from an isolated request sequence; \(m[1]) prompt tokens reported by scheduler."
-            } else if !pending.isEmpty {
-                warn("Overlapping or ambiguous requests were not paired to scheduler output.")
+            } else {
+                completionWindow = nil
+                if !pending.isEmpty { warn("Overlapping or ambiguous requests were not paired to scheduler output.") }
             }
             pending.removeAll(); active.insert(m[0]); return
         }
@@ -60,6 +73,9 @@ struct EvidenceBuilder: Sendable {
                     turns[p.turn].events[p.event].metrics?.elapsedSeconds = seconds
                 }
             }
+            if completionWindow?.schedulerID == m[0], active.count == 1 {
+                completionWindow?.finishedAt = r.timestamp
+            } else { completionWindow = nil }
             active.remove(m[0]); return
         }
         if r.logger == "omlx.scheduler", let m = LogReader.captures(#"^Request (\S+) generated text:"#, r.body) {
@@ -75,6 +91,10 @@ struct EvidenceBuilder: Sendable {
                 note = "Observed scheduler output. No unambiguous incoming request association is available."
             }
             turns[t].events.append(InspectorEvent(id: "o\(r.source.offset)", kind: .output, title: "Generated output", summary: LogReader.preview(LogReader.withoutReasoning(body)), timestamp: r.timestamp, note: note, evidence: Evidence(source: r.source, generated: true), requestID: m[0]))
+            if completionWindow?.schedulerID == m[0], completionWindow?.finishedAt != nil, active.isEmpty {
+                completionWindow?.outputAt = r.timestamp
+                completionWindow?.outputEvent = turns[t].events.count - 1
+            } else { completionWindow = nil }
             // Raw syntax indicates intent only. Structured calls from subsequent history are authoritative for IDs.
             if body.contains("<|tool_call>") || body.contains("<tool_call>") {
                 turns[t].events[turns[t].events.count - 1].title = "Generated tool-call intent"
@@ -190,7 +210,7 @@ struct EvidenceBuilder: Sendable {
             reason = "Continuing with new conversation context"
         }
         let continuation = RequestContinuation(reason: reason, totalMessages: messages.count, retainedMessages: matched == nil ? nil : skip)
-        var metrics = RequestMetrics()
+        var metrics = RequestMetrics(model: model)
         let possible = matched == nil ? (lastUser.flatMap { historiesByUser[$0] } ?? []).filter {
             let h = histories[$0]
             return lastUser != nil && h.lastUser == lastUser && h.hashes != hashes &&
@@ -205,6 +225,9 @@ struct EvidenceBuilder: Sendable {
             metrics.changedFields = Set(fields.keys).union(h.fields.keys).filter { fields[$0] != h.fields[$0] }.sorted()
         }
         let event = InspectorEvent(id: "r\(r.source.offset)", kind: .request, title: "Request \(n)", summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions", timestamp: r.timestamp, note: "Observed incoming request. \(skip) unchanged messages suppressed in the timeline. Complete history, system instructions, reasoning fields, tools, and parameters remain in Structured / Source.", evidence: Evidence(source: r.source), continuation: continuation, metrics: metrics)
+        if completionOpen == 1 && !completionOverlap {
+            completionWindow = CompletionWindow(turn: turn, event: turns[turn].events.count)
+        }
         pending.append((turn, turns[turn].events.count)); turns[turn].events.append(event)
         let index = matched ?? histories.count
         if let i = matched {
@@ -221,7 +244,7 @@ struct EvidenceBuilder: Sendable {
         historyChains[chain, default: []].append(index)
         if let lastUser { historiesByUser[lastUser, default: []].append(index) }
     }
-    private static func elapsed(_ start: String, _ end: String) -> Double? {
+    static func elapsed(_ start: String, _ end: String) -> Double? {
         let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX")
         format.dateFormat = "yyyy-MM-dd HH:mm:ss,SSS"
         guard let a = format.date(from: start), let b = format.date(from: end) else { return nil }

@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.0** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.1** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -8,11 +8,21 @@ Installed application: `/Users/petervisc/Applications/oMLX Inspector.app`
 
 Open an existing log with **⌘O**. The picker initially points to `~/.omlx/logs`. Choose a user turn on the left, an event in the timeline, and its representation in the Inspector. Card selection never requests scrolling. Arrow keys navigate events; explicit related-event and search navigation reveal their targets.
 
-- **Readable = Understand.** Request summaries show actual message deltas, tool counts, request-setting changes, scheduler-reported prompt/generated tokens, context growth, and scheduler elapsed time when association is unambiguous. Uncertain comparisons and inferred scheduler links are labeled.
+- **Readable = Understand.** Request summaries show actual message deltas, tool counts, request-setting changes, reported prompt/generated tokens, context growth, server completion duration and finish reason, and separately labeled scheduler elapsed time when association is unambiguous. Uncertain comparisons and inferred scheduler links are labeled.
 - **Structured = Investigate.** Expand native objects and arrays, inspect indexed message roles, and select a field to read or copy its complete value. Large strings stay collapsed in the outline. NEW identifies messages added since an exact-prefix predecessor. Expanded nodes and the selected field remain associated with each event during the current source session.
-- **Source = Verify.** The exact original log record, protected by byte range and SHA-256 verification. Source is never replaced by the interpretation.
+- **Source = Verify.** The exact original log record, protected by byte range and SHA-256 verification. Source is never replaced by the interpretation. When completion metadata is associated, **Original event / Completion INFO** selects either exact record; Structured continues to represent the original event.
 - **View result / View call** follows an explicit tool-call ID within the inferred conversation. **Previous request** opens the comparison baseline. A possible history-reset baseline is explicitly labeled **Comparison candidate**.
 - **Copy** copies the complete representation, including content not yet displayed. Full text is shown in successive Load more increments. Copy value copies the complete selected Structured field.
+
+## Inference completion evidence
+
+The right end of each inference header shows the server-reported finish reason: **Tool calls**, **Stop**, **Length limit**, or a readable form of another reported value. The small link symbol denotes an inferred association; its help text explains the evidence. **Finish unavailable** means the record or finish reason is unavailable or cannot be reliably associated. No reason is guessed from generated syntax or a scheduler's `stop`.
+
+Request cards append the reported prompt-token count. Readable's **Context & Execution** distinguishes observed counts/reason/duration, derived prompt-token change, and inferred request association. A completed inference requesting tools does not prove those tools executed successfully; separate agent-reported calls/results retain that purpose.
+
+INFO records lack request UUIDs. Association requires a single isolated incoming HTTP request through its completion record, an unambiguous scheduler association, an explicitly UUID-linked scheduler finish/output, matching model and prompt/generated token counts, and consistent timing. The server summary must arrive within five seconds of generated output; server duration must fit between scheduler elapsed and incoming-to-summary elapsed, allowing 0.02 seconds for printed rounding. Model-load delay is therefore not mistaken for server inference duration.
+
+Any overlap, including a new request after scheduler finish but before the preceding server summary, suppresses completion association for the affected requests. Disagreement and missing evidence remain unavailable. A missing summary can conservatively leave later requests ambiguous until the outstanding lifecycle count drains or a new source generation starts. These constraints may omit valid metadata rather than associate it incorrectly. Server duration retains its logged precision; no extra precision or missing metrics are invented.
 
 ## Monitoring and historical browsing
 
@@ -57,7 +67,8 @@ Requires Apple Silicon, macOS 27+, and the installed Swift/macOS SDK. The verifi
 ```sh
 cd /Users/petervisc/git_root/omlx-inspector
 ./Tools/build.sh
-INSPECTOR_TEST_LOG=/Users/petervisc/.omlx/logs/server.log \
+INSPECTOR_TEST_LOG=/Users/petervisc/.omlx/logs/server.log.2026-11-20 \
+  INSPECTOR_COMPLETION_LOG=/Users/petervisc/.omlx/logs/server.log \
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 ```
 
