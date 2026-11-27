@@ -1,3 +1,20 @@
+# Cancellation recovery and long turns — November 21, 2026
+
+Version **0.2.5 (12)** built, installed, signature-verified, and launched.
+
+- Root cause: a canceled request at 14:16 left both an active scheduler UUID and an unresolved incoming lifetime in the index. This suppressed associations for later isolated requests, including the complete 14:20 code-review turn. The length of the turn itself was not a record or inference limit.
+- Inspected the installed oMLX generator, scheduler, and orphan-collector cleanup implementation read-only. Recovery requires an engine abort plus confirmed cleanup for the same UUID; an enqueued abort is not treated as completed cleanup. Duplicate, unknown, malformed, late, and potentially already-completed cancellations cannot drain a later incoming lifetime. Genuine overlap remains unavailable rather than being retroactively guessed.
+- **69 tests passed, zero failures; one optional multi-gigabyte test skipped** (70 discovered, release suite, both actual logs enabled, 11.376 seconds). The existing nine-completion Qwen and November 20 Gemma/large-Structured regressions also passed.
+- Full native `server.log`, without slicing away earlier activity: the original code-review turn reconstructs **42 requests, 42 generated outputs, and 42 associated completion summaries**. The first 41 report `tool_calls`; the final one reports `stop`. Peak prompt context is **179,590 tokens** and elapsed turn duration is **1,710.846 seconds**, displayed **28m 30.8s**. The final request is `408776e9-f950-4b08-b052-862ef345c0a9`.
+- Added a **125-inference / 499-event** synthetic turn, ingested one inference at a time. Full and incremental indexes agree, all 124 tool results remain linked, final output remains searchable/readable, and Clear Display preserves the later continuation sequence. This test completed in approximately **1.13 seconds**; it is not a formal GUI latency benchmark.
+- Added partial-live-cleanup equivalence and conservative cancellation cases, including a title request that really overlaps the cancellation, duplicated cleanup, cleanup after a normal completion, malformed summaries, wrong logger/count, and an abort intent without confirmed cleanup.
+- Native UI: the original turn displays all **207 events across two pages**, the recovered header totals, and **Inference 42 · Stop**. Previous-request navigation crossed from page two to page one correctly; the final inference remained accessible on return. Request 42's 104 messages and 19 tool definitions expanded/collapsed promptly in Structured. Source → Completion INFO showed the original summary with 179,590 prompt tokens, 683 generated tokens, 19.78 seconds, and `stop`.
+- Left the installed app running on the original code-review turn, Request 42, Readable, page two, with monitoring active. The existing visual design and paging remain unchanged. Ambiguous or genuinely absent completion evidence still remains unavailable; this fix does not manufacture missing telemetry.
+
+No Hermes/oMLX source, configuration, native logs, or existing utilities were modified. Independent review documents were left untouched and outside the implementation commit.
+
+---
+
 # Focused robustness fixes — November 21, 2026
 
 Version **0.2.4 (11)** built, installed, signature-verified, and left running on the real current log with monitoring enabled. Existing layout, inference grouping, and controls are unchanged.

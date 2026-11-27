@@ -63,6 +63,109 @@ final class CompletionTests: XCTestCase {
         XCTAssertThrowsError(try LogReader.detail(event, snapshot: next))
     }
 
+    func cancellationStart(_ id: String = "a", _ ms: Int = 200) -> String {
+        line("[vlm_stream_generate] Aborting request \(id)", ms, "omlx.engine.vlm", "INFO")
+    }
+    func cleanup(_ id: String = "a", _ ms: Int = 6000) -> String {
+        line("Reaped 1 orphaned output collector(s) after disconnect: ['\(id)']", ms, "omlx.engine_core", "DEBUG")
+    }
+    func cancelledPrefix() -> String {
+        request() + line("Added request a with 500 prompt tokens", 100) + cancellationStart()
+    }
+    func testConfirmedCancellationRecoversAfterAnOverlappingTitleRequest() throws {
+        let text = cancelledPrefix() + line("Enqueued deferred abort for request a", 210)
+            + request("title", 300) + execution("title", 400) + info("stop", 1310)
+            + cleanup() + request("review", 7000) + execution("review", 7100) + info("stop", 8010)
+        let snapshot = try LogReader.load(temp(text)), events = requests(snapshot)
+        XCTAssertEqual(events.count, 3)
+        XCTAssertNil(events[0].completion); XCTAssertNil(events[1].completion)
+        XCTAssertEqual(events[2].requestID, "review")
+        XCTAssertEqual(events[2].completion?.finishReason, "stop")
+        XCTAssertEqual(events[2].completion?.promptTokens, 100)
+        let diagnostic = try XCTUnwrap(snapshot.turns.flatMap(\.events).first { $0.title == "Canceled request cleanup" })
+        XCTAssertTrue(try LogReader.detail(diagnostic, snapshot: snapshot).raw.contains("Reaped 1"))
+        XCTAssertTrue(events[0].note.contains("no server finish reason or successful completion is inferred"))
+    }
+    func testAbortIntentAloneAndUnmatchedCleanupCannotCloseAnIncomingLifetime() throws {
+        for terminal in ["", line("Enqueued deferred abort for request a", 250), cleanup("unknown"),
+                         cleanup().replacingOccurrences(of: "Reaped 1", with: "Reaped 2"),
+                         cleanup().replacingOccurrences(of: "omlx.engine_core", with: "other.logger")] {
+            let snapshot = try LogReader.load(temp(cancelledPrefix() + terminal + request("next", 7000) + execution("next", 7100) + info("stop", 8010)))
+            XCTAssertTrue(requests(snapshot).allSatisfy { $0.completion == nil })
+        }
+        // Scheduler abort alone does not prove the HTTP generator closed without a summary.
+        let snapshot = try LogReader.load(temp(request() + line("Added request a with 500 prompt tokens", 100)
+            + line("Aborted request a", 300) + request("next", 7000) + execution("next", 7100) + info("stop", 8010)))
+        XCTAssertNil(requests(snapshot).last?.completion)
+    }
+    func testDuplicateCancellationCleanupDoesNotConsumeTheNextRequest() throws {
+        let text = cancelledPrefix() + line("Aborted request a", 300)
+            + request("next", 7000) + line("Added request next with 100 prompt tokens", 7100)
+            + cleanup("a", 7200) + line("Aborted request a", 7300)
+            + line("Request next finished: stop, 12 tokens", 8000)
+            + line("Request next generated text:\nDone", 8000, "omlx.scheduler", "TRACE") + info("stop", 8010)
+        let snapshot = try LogReader.load(temp(text))
+        XCTAssertEqual(requests(snapshot).last?.completion?.finishReason, "stop")
+        XCTAssertEqual(snapshot.turns.flatMap(\.events).filter { $0.title == "Canceled request cleanup" }.count, 1)
+    }
+    func testLateCancellationAfterNormalCompletionDoesNotCloseAnotherRequest() throws {
+        let text = request() + execution() + info() + request("next", 2000)
+            + cancellationStart("a", 2050) + cleanup("a", 2060) + execution("next", 2100) + info("stop", 3010)
+        let snapshot = try LogReader.load(temp(text))
+        XCTAssertEqual(requests(snapshot).map { $0.completion?.finishReason }, ["tool_calls", "stop"])
+    }
+    func testPotentialSummaryOfCanceledRequestPreventsDoubleRetirement() throws {
+        // An unframed/malformed summary could have closed any active HTTP lifetime.
+        for summary in [info().replacingOccurrences(of: "prompt: 100", with: "prompt: 500"),
+                        info().replacingOccurrences(of: "12 tokens", with: "bad tokens")] {
+            let text = cancelledPrefix() + request("other", 300) + summary + cleanup()
+                + request("next", 7000) + execution("next", 7100) + info("stop", 8010)
+            let snapshot = try LogReader.load(temp(text))
+            XCTAssertTrue(requests(snapshot).allSatisfy { $0.completion == nil })
+            XCTAssertTrue(snapshot.warnings.contains { $0.contains("could not be uniquely established") })
+        }
+    }
+    func testCancellationRecoveryIsEquivalentAcrossPartialLiveUpdates() throws {
+        let url = try temp(cancelledPrefix()); var index = LogIndex(url: url)
+        _ = try index.refresh()
+        let terminal = cleanup()
+        let split = terminal.index(terminal.startIndex, offsetBy: 65)
+        try append(String(terminal[..<split]), url)
+        XCTAssertTrue(try XCTUnwrap(index.refresh()).snapshot.hasPartialRecord)
+        try append(String(terminal[split...]), url)
+        let cleared = try XCTUnwrap(index.refresh()).snapshot
+        let boundary = DisplayBoundary(snapshot: cleared)
+        try append(request("review", 7000) + execution("review", 7100) + info("stop", 8010), url)
+        let live = try XCTUnwrap(index.refresh()).snapshot, full = try LogReader.load(url)
+        XCTAssertEqual(requests(live).last?.completion, requests(full).last?.completion)
+        XCTAssertEqual(requests(live).last?.completion?.finishReason, "stop")
+        XCTAssertEqual(boundary.applying(to: live).requestCount, 1)
+        XCTAssertEqual(live.turns.flatMap(\.events).map(\.id), full.turns.flatMap(\.events).map(\.id))
+    }
+    func testActualFullLogCodeReviewTurnAfterCancellation() throws {
+        guard let path = ProcessInfo.processInfo.environment["INSPECTOR_COMPLETION_LOG"] else { throw XCTSkip("Enable native full-log checks") }
+        let snapshot = try LogReader.load(URL(fileURLWithPath: path))
+        let turn = try XCTUnwrap(snapshot.turns.first { $0.title.hasPrefix("Please do a careful code review of the oMLX Inspector project") })
+        let events = turn.events.filter { $0.kind == .request }
+        XCTAssertEqual(events.count, 42)
+        XCTAssertEqual(events.compactMap(\.completion).count, 42)
+        XCTAssertEqual(turn.events.filter { $0.kind == .output }.count, 42)
+        XCTAssertEqual(events.dropLast().compactMap { $0.completion?.finishReason }, Array(repeating: "tool_calls", count: 41))
+        XCTAssertEqual(events.last?.completion?.finishReason, "stop")
+        XCTAssertEqual(turn.metrics.peakPromptTokens, 179590)
+        XCTAssertTrue(turn.metrics.contextComplete); XCTAssertTrue(turn.metrics.hasTerminalCompletion)
+        XCTAssertEqual(turn.metrics.elapsedSeconds ?? 0, 1710.846, accuracy: 0.001)
+        let visible = turn.events.filter { $0.kind != .context }
+        XCTAssertEqual(visible.count, 207)
+        XCTAssertEqual(turn.timelineCycles(showContext: false).compactMap(\.number), Array(1...42))
+        // All page-two events remain accessible, including full final request and completion evidence.
+        for event in visible.suffix(7) { XCTAssertFalse(try LogReader.detail(event, snapshot: snapshot, includeTree: false).raw.isEmpty) }
+        let final = try XCTUnwrap(events.last)
+        let detail = try LogReader.detail(final, snapshot: snapshot)
+        XCTAssertNotNil(detail.tree)
+        XCTAssertTrue(detail.completionRaw?.contains("finish_reason=stop") == true)
+    }
+
     func testReportedReasonOverridesNeitherSourceNorSchedulerAndAddsNoEvents() throws {
         let s = try LogReader.load(temp(request() + execution() + info()))
         let e = try XCTUnwrap(requests(s).first), c = try XCTUnwrap(e.completion)

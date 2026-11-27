@@ -14,6 +14,8 @@ struct EvidenceBuilder: Sendable {
     var scheduler: [String: (turn: Int, event: Int)] = [:]
     var calls: [String: [(turn: Int, event: Int)]] = [:]
     var diagnostics: Int? = nil
+    var cancellationStarts: [String: SourceRef] = [:]
+    var uncertainActiveCompletions: Set<String> = []
     var completionOpen = 0
     var completionOverlap = false
     var completionWindow: CompletionWindow?
@@ -32,6 +34,7 @@ struct EvidenceBuilder: Sendable {
         if r.body.hasPrefix("Incomplete final record") || r.logger == "unknown" {
             diagnostic(r, title: "Incomplete or unframed record"); warn("Some source content could not be framed as complete records."); return
         }
+        if consumeCancellation(r) { return }
         if r.logger == "omlx.server", r.body.hasPrefix("Incoming POST /v1/chat/completions — body:") {
             completionOpen += 1
             if completionOpen > 1 { completionOverlap = true }

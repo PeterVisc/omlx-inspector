@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.4** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.5** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -31,6 +31,8 @@ Request cards append the reported prompt-token count. Readable's **Context & Exe
 INFO records lack request UUIDs. Association requires a single isolated incoming HTTP request through its completion record, an unambiguous scheduler association, an explicitly UUID-linked scheduler finish/output, matching model and prompt/generated token counts, and consistent timing. The server summary must arrive within five seconds of generated output; server duration must fit between scheduler elapsed and incoming-to-summary elapsed, allowing 0.02 seconds for printed rounding. Model-load delay is therefore not mistaken for server inference duration.
 
 Any overlap, including a new request after scheduler finish but before the preceding server summary, suppresses completion association for the affected requests. Disagreement and missing evidence remain unavailable. A missing summary can conservatively leave later requests ambiguous until the outstanding lifecycle count drains or a new source generation starts. These constraints may omit valid metadata rather than associate it incorrectly. Server duration retains its logged precision; no extra precision or missing metrics are invented.
+
+Confirmed cancellation can retire an outstanding lifetime so later isolated requests recover normally. This requires a UUID-linked engine generator abort followed by completed scheduler cleanup or orphan-collector cleanup, a previously unambiguous incoming association, and no possible earlier completion summary for that active request. An enqueued abort alone is insufficient. Duplicate or late cleanup cannot consume another request's lifetime. The original cancellation evidence remains in Log diagnostics; no successful completion or finish reason is invented, and requests that actually overlapped remain ambiguous.
 
 ## Monitoring and historical browsing
 
@@ -69,7 +71,7 @@ The file reader streams 64 KiB chunks into an in-memory evidence index. It retai
 - No whole-file size limit. The verified mixed synthetic source exceeds 2 GiB. Index memory grows with the number of relevant events and conversation histories, not total source bytes.
 - Restart rebuilds the index; no private log content is cached to disk.
 - A single record has a 64 MiB safety ceiling. Exceeding it stops that update and pauses monitoring with an explicit error; previously indexed evidence remains available. On initial loading, the error instead explains that no partial index was opened. Neither path skips records or modifies the source log.
-- Very long individual turns use 200-event pages to keep the proven stable card layout responsive. No events are omitted; inference numbering is retained across pages.
+- Very long individual turns use 200-event pages to keep the proven stable card layout responsive. No events are omitted; inference numbering is retained across pages. Verified against the actual 42-inference / 207-event code-review turn and a synthetic 125-inference / 499-event turn, including incremental ingestion and access to the final evidence.
 - Incoming request/scheduler association remains inferred when no shared identifier exists. Concurrent ambiguous requests remain unpaired. Tool results are agent-reported evidence, not independent execution telemetry.
 - Context-reset candidates never merge conversations. No token counts are estimated from characters.
 - Plain-text generated output can imitate native log headers; that ambiguity cannot be eliminated by the inspector.

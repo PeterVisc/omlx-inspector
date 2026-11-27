@@ -71,7 +71,9 @@ extension EvidenceBuilder {
             if completionOpen == 0 { completionOverlap = false }
             completionWindow = nil
         }
-        guard let completion = InferenceCompletion.parse(record) else {
+        let parsed = InferenceCompletion.parse(record)
+        observePossibleActiveCompletion(parsed)
+        guard let completion = parsed else {
             rejectCompletion(record, reason: "The server completion summary could not be parsed.")
             return
         }
