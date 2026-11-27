@@ -4,8 +4,16 @@
 
 - Installed native application: `/Users/petervisc/Applications/oMLX Inspector.app`
 - Source: `/Users/petervisc/git_root/omlx-inspector`
-- Version: 0.1.4 (5), arm64, macOS 27+
+- Version: 0.1.5 (6), arm64, macOS 27+
 - Status: implemented and ready for Peter's hands-on UX review. User acceptance is pending. Phase 2 has not begun.
+
+## Stationary timeline selection — version 0.1.5
+
+- Removed automatic scrolling on ordinary event selection. Explicit related-event navigation and arrow keys retain target-reveal behavior.
+- Replaced the timeline's estimated-height native List with an eagerly measured scroll document. This removes the additional layout drift observed after removing the selection-triggered scroll. Card content, inference grouping, event IDs, and Inspector behavior remain intact; inference headers now scroll with their groups.
+- Verified the installed build using the real 13-request, 12-tool-call CelticsBlog interaction. At a manually chosen midpoint, repeated request, call, and result selections left the timeline scrollbar at exactly 0.45. Before/after screenshots also showed unchanged card positions.
+- Verified Down moves from a selected result to the next inference request, and View result selects the matching result. The final app remains open for hands-on review.
+- Build and installed signature verification passed. The core regression suite completed with 23 passing tests and two optional real-log tests skipped; real-log UI checks are described above. No log-reading or reconstruction code changed. The eager document is scoped to the selected turn; very large individual turns have not been performance-benchmarked.
 
 ## Automated verification
 

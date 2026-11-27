@@ -8,6 +8,7 @@ import InspectorCore
     var snapshot: LogSnapshot?
     var turnID: String?
     var eventID: String?
+    var relatedNavigation = 0
     var detail: EventDetail?
     var loading = false
     var detailLoading = false
@@ -80,7 +81,7 @@ import InspectorCore
     }
     func related() {
         guard let id = event?.linkedEvent, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
-        remembered[t.id] = id; turnID = t.id; eventID = id; selectEvent()
+        remembered[t.id] = id; turnID = t.id; eventID = id; relatedNavigation += 1; selectEvent()
     }
     func copy() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
 }
@@ -109,6 +110,7 @@ import InspectorCore
 
 struct InspectorWindow: View {
     @Bindable var workspace: Workspace
+    @FocusState private var timelineFocused: Bool
     var body: some View {
         NavigationSplitView {
             sidebar.navigationSplitViewColumnWidth(min: 210, ideal: 250, max: 330)
@@ -193,17 +195,11 @@ struct InspectorWindow: View {
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
                 ScrollViewReader { proxy in
-                    List(selection: $workspace.eventID) {
-                        ForEach(turn.timelineCycles(showContext: workspace.showContext)) { cycle in
-                            Section {
-                                ForEach(cycle.events) { event in
-                                    EventRow(event: event, selected: workspace.eventID == event.id,
-                                             inCycle: cycle.number != nil,
-                                             lastInCycle: cycle.events.last?.id == event.id)
-                                        .tag(event.id).id(event.id).listRowSeparator(.hidden)
-                                        .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))
-                                }
-                            } header: {
+                    ScrollView {
+                        // Eager layout keeps the document's measured heights stable during
+                        // selection; List's estimated offscreen row heights can shift it.
+                        VStack(spacing: 0) {
+                            ForEach(turn.timelineCycles(showContext: workspace.showContext)) { cycle in
                                 if let number = cycle.number {
                                     HStack(spacing: 8) {
                                         Image(systemName: number == 1 ? "arrow.turn.down.right" : "arrow.down")
@@ -212,11 +208,36 @@ struct InspectorWindow: View {
                                     }.font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                                         .padding(.top, 12).padding(.bottom, 6)
                                 }
+                                ForEach(cycle.events) { event in
+                                    Button { timelineFocused = true; workspace.eventID = event.id } label: {
+                                        EventRow(event: event, selected: workspace.eventID == event.id,
+                                                 inCycle: cycle.number != nil,
+                                                 lastInCycle: cycle.events.last?.id == event.id)
+                                            .contentShape(Rectangle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .id(event.id)
+                                    .accessibilityAddTraits(workspace.eventID == event.id ? .isSelected : [])
+                                }
                             }
-                        }
-                    }.listStyle(.plain)
-                        .onChange(of: workspace.eventID) { if let id = workspace.eventID { proxy.scrollTo(id) } }
-                        .onAppear { if let id = workspace.eventID { proxy.scrollTo(id) } }
+                        }.padding(.horizontal, 14).padding(.bottom, 12)
+                    }
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($timelineFocused)
+                    .onMoveCommand { direction in
+                        guard direction == .up || direction == .down else { return }
+                        let events = workspace.visibleEvents
+                        guard !events.isEmpty else { return }
+                        let current = events.firstIndex(where: { $0.id == workspace.eventID }) ?? 0
+                        let next = min(max(current + (direction == .down ? 1 : -1), 0), events.count - 1)
+                        workspace.eventID = events[next].id
+                        proxy.scrollTo(events[next].id)
+                    }
+                    // Mouse selection never requests a reveal. Keyboard navigation and
+                    // explicit “View call / result” navigation still bring targets into view.
+                    .onChange(of: workspace.relatedNavigation) { if let id = workspace.eventID { proxy.scrollTo(id) } }
+                    .onAppear { if let id = workspace.eventID { proxy.scrollTo(id) } }
                 }.id(turn.id)
             } else {
                 VStack(spacing: 18) {

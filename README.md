@@ -14,12 +14,12 @@ Launch normally from Finder. Choose **Open Log** (⌘O), then select `server.log
 - **View result / View call** follows an explicitly matching tool-call ID within an inferred conversation.
 - **Copy** copies the complete selected representation, including content not yet displayed. Text is also selectable normally.
 - Long content is displayed in 80,000-character increments with a visible **Load more** control. Nothing is silently truncated.
-- Arrow keys navigate the focused native list. Tab moves keyboard focus. Timeline cards show concise summaries; select a card for its complete content in the Inspector. Technical explanations appear only in the Inspector.
+- Arrow keys navigate the focused sidebar or timeline. Tab moves keyboard focus. Timeline cards show concise summaries; select a card for its complete content in the Inspector. Technical explanations appear only in the Inspector.
 - The inspector toggle (⌥⌘I) frees timeline space. The sidebar also collapses. Both dividers resize.
 - **View Options** provides System/Light/Dark appearance and optional carried assistant context.
 - **Reopen Snapshot** (⌘R) includes later log activity. There is no live following in Phase 1.
 
-Timeline selections are retained during the session. Each event remembers its Structured expanded/collapsed branches and selected field when switching representations, events, or user turns. This state lasts for the current snapshot; reopening the log or restarting the app resets it. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
+Clicking a timeline card updates the selection and Inspector without scrolling the timeline. Arrow-key navigation and explicit View call / View result actions can reveal their target. Timeline selections are retained during the session. Each event remembers its Structured expanded/collapsed branches and selected field when switching representations, events, or user turns. This state lasts for the current snapshot; reopening the log or restarting the app resets it. Returning to a turn brings its selected event back into view; exact arbitrary scroll offsets and preferences are not persisted across application launches.
 
 ## Evidence semantics
 
