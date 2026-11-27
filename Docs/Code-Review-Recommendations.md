@@ -7,7 +7,7 @@ Updated: 2026-11-27
 - Phase 1: completed and committed before this implementation.
 - Phases 2–4: completed locally; decisions are recorded in [Review implementation report](Review-Implementation-Report.md).
 - Phase 5 local validation: completed, including all 97 core/app tests with no failures or skips, the 2 GiB test, app build/signature checks, formatting, and interactive UI smoke.
-- CI: workflow prepared and linted locally. Hosted activation is deferred until the intended clean release repository is identified; see [CI setup](CI-Setup.md).
+- CI: completed. After pushing the updates, Peter confirmed a successful GitHub-hosted CI run (green check) on 2026-11-27; see [CI setup and validation](CI-Setup.md). The 2 GiB test passed locally; a hosted large-file run is not established by the routine push result.
 
 The recommendations below remain the acceptance reference. Implementation details and deviations are documented in the report.
 
