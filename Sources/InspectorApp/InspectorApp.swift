@@ -132,10 +132,15 @@ struct InspectorWindow: View {
                         Text("\(turn.requests) inference cycles   ·   \(turn.calls) tool calls").font(.caption).foregroundStyle(.secondary)
                     }
                     Text(turn.title).font(.system(size: 21, weight: .semibold)).lineLimit(3).textSelection(.enabled)
-                    HStack(spacing: 5) {
-                        Image(systemName: "link")
-                        Text(turn.group == 0 ? "Unattributed source diagnostics" : "One interaction · request sequence inferred from log evidence")
-                    }.font(.system(size: 10)).foregroundStyle(.secondary)
+                    if turn.group == 0 {
+                        Text("Unattributed source diagnostics").font(.system(size: 10)).foregroundStyle(.secondary)
+                    } else {
+                        let metrics = turn.metrics
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 24) { turnMetrics(metrics) }
+                            VStack(alignment: .leading, spacing: 8) { turnMetrics(metrics) }
+                        }
+                    }
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
                 HStack(spacing: 12) {
@@ -224,6 +229,23 @@ struct InspectorWindow: View {
             }
         }.background(Color(nsColor: .textBackgroundColor))
     }
+    @ViewBuilder private func turnMetrics(_ metrics: TurnMetrics) -> some View {
+        Label {
+            HStack(spacing: 6) {
+                Text(metrics.contextLabel).foregroundStyle(.secondary)
+                Text(metrics.contextValue).fontWeight(.semibold)
+            }
+        } icon: { Image(systemName: "chart.bar.xaxis").foregroundStyle(.secondary) }
+        .font(.system(size: 12)).fixedSize().help(metrics.contextHelp)
+        Label {
+            HStack(spacing: 6) {
+                Text(metrics.durationLabel).foregroundStyle(.secondary)
+                Text(metrics.durationValue).fontWeight(.semibold)
+            }
+        } icon: { Image(systemName: "clock").foregroundStyle(.secondary) }
+        .font(.system(size: 12)).monospacedDigit().fixedSize().help(metrics.durationHelp)
+    }
+
     private var inspector: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let e = workspace.event {
@@ -295,6 +317,7 @@ struct InspectorWindow: View {
 }
 
 struct EventRow: View {
+    @Environment(\.colorScheme) private var colorScheme
     let event: InspectorEvent
     let selected: Bool
     let inCycle: Bool
@@ -325,7 +348,7 @@ struct EventRow: View {
     private var card: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: event.kind.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(selected ? .white : color)
-                .frame(width: 30, height: 30).background(color.opacity(selected ? 0.35 : 0.09), in: RoundedRectangle(cornerRadius: 8))
+                .frame(width: 30, height: 30).background(color.opacity(selected ? 0.8 : 0.09), in: RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(event.continuation?.reason ?? event.title).font(.system(size: 13, weight: .semibold))
@@ -342,7 +365,9 @@ struct EventRow: View {
                     Spacer()
                 }
             }
-        }.padding(12).background(selected ? Color.accentColor.opacity(0.06) : Color.primary.opacity(event.kind == .request ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 9))
+        }.padding(12)
+            .background(selected ? Color.blue.opacity(colorScheme == .dark ? 0.30 : 0.18) : Color.primary.opacity(event.kind == .request ? 0.055 : 0.025), in: RoundedRectangle(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Color.blue.opacity(0.55) : Color.clear, lineWidth: 1) }
     }
 }
 

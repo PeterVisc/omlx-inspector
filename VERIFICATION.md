@@ -1,3 +1,17 @@
+# Turn header and selection — November 21, 2026
+
+Version **0.2.2 (9)** built without compiler warnings, installed, signature-verified, and launched.
+
+- Added compact peak context and turn duration below the title, replacing the repeated interaction/correlation sentence. Values use the full turn rather than the visible filter/page. Hover help explains the observed boundaries and inferred associations.
+- Peak context is the maximum reported prompt count, not a sum or the final request alone. Missing counts use “Peak observed context.” Completed duration spans first incoming request to last associated terminal server completion; pending/tool-call-only/unknown finish states show “Observed span.” It includes tool-result round-trip gaps but cannot measure time outside the oMLX evidence.
+- Native Qwen nine-inference verification: **95,895 tokens / 431.905 seconds**, displayed **7m 11.9s**. Native Gemma date/time turn: **15,214 tokens / 2.354 seconds**, displayed **2.4 s**.
+- **54 tests passed, zero failures; one optional multi-gigabyte test skipped** (55 discovered, release suite, both real logs enabled). New checks cover an earlier context peak, gaps across midnight, missing counts, tool-call-only spans, pending continuation withdrawing a completed-duration label, invalid timestamps, and both real turn totals.
+- Light/dark screenshots verified readable header values and stronger blue selection with a fine outline. Ordinary card selection preserved the timeline scrollbar at **0.6018965517241379**. Appearance was restored to System.
+- A desktop automation submenu attempt timed out; reconnecting and opening the parent submenu explicitly resolved it. The application remained running, with its main thread idle in the native event loop; subsequent dark-mode and restoration checks completed normally.
+- Existing log parsing, correlations, timeline hierarchy, inspection data, and live/history behavior were not changed. No Hermes/oMLX files or actual logs were modified.
+
+---
+
 # Inference completion refinement — November 21, 2026
 
 ## Delivery
