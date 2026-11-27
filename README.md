@@ -1,12 +1,26 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.7** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.3.0** adds a complete log-record browser and improves reconstruction of interleaved activity. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
 Installed application: `/Users/petervisc/Applications/oMLX Inspector.app`
 
 Open an existing log with **⌘O**. The picker initially points to `~/.omlx/logs`. Choose a user turn on the left, an event in the timeline, and its representation in the Inspector. Card selection never requests scrolling. Arrow keys navigate events; explicit related-event and search navigation reveal their targets.
+
+## Executions and Log Records
+
+The toolbar switches between **Executions** (the existing conversation/turn timeline) and **Log Records** (two columns: original records and their details, with no execution timeline). Both use the same source generation and read-only evidence index. Switching modes preserves the execution selection and record selection independently.
+
+**Log Records** includes every framed record, including TRACE/DEBUG scheduler activity, cache messages, model loading, completion INFO summaries, and records with no derived execution event. Each row shows timestamp with milliseconds, level, logger, line number, preview, and a request ID when the known record syntax contains one. Multiline output remains one record. The header's bracketed context is preserved and shown when populated.
+
+Select **Structured** to explore the full request JSON or, for ordinary text records, a metadata object containing the complete body. **Source** shows the exact original bytes decoded as text, verified against the source digest. Nothing is deduplicated or history-suppressed in record details. Copy includes the complete representation. Structured field expansion and selection are retained per record during the source session.
+
+Level and logger filters narrow the list. **⌘F** searches complete source records within those filters and the current Clear Display boundary, with the first 200 matching records returned. Records use 200-row pages; keyboard navigation, search, and explicit event-to-record navigation reveal the relevant page. Click selection stays stationary.
+
+**View log record →** in an execution's Inspector opens its exact parent source record, even for a user message or tool event extracted from a larger incoming request. When viewing **Source → Completion INFO**, the link opens that separate completion record. **Return to executions →** returns to the preserved execution selection. Hidden source records are revealed by restoring history, and record filters are reset for this explicit navigation.
+
+Monitoring, Return to Live, Clear Display, Show History, rotation handling, and selection restoration work in either mode. Clear Display resets record filters; a growing trailing record reappears when its source evidence changes. Reopening restores record selection only when inode and digest agree. Record filters are session state.
 
 - **Readable = Understand.** Request summaries show actual message deltas, tool counts, request-setting changes, reported prompt/generated tokens, context growth, server completion duration and finish reason, and separately labeled scheduler elapsed time when association is unambiguous. Uncertain comparisons and inferred scheduler links are labeled.
 - **Structured = Investigate.** Expand native objects and arrays, inspect indexed message roles, and select a field to read or copy its complete value. Large strings stay collapsed in the outline. NEW identifies messages added since an exact-prefix predecessor. Expanded nodes and the selected field remain associated with each event during the current source session.
@@ -39,6 +53,10 @@ Confirmed cancellation can retire an outstanding lifetime so later isolated requ
 Exact earlier request histories remain available as compact comparison checkpoints when a conversation branches. A recognized branch reuses the earlier conversation and suppresses its retained tool history in the timeline, while the new user-message turn and inference remain separate. Readable and Previous request use that ancestor as the comparison baseline; Structured and Source still contain every original request field and message.
 
 Reusing an older checkpoint requires unchanged history up to a user-message fork on its descendant branches. Matching opening text or tool-call IDs alone is insufficient. Rewritten/compressed tool history and ambiguous ancestors remain separate; no fuzzy or global tool-ID deduplication is applied. Only active history heads retain full message-fingerprint arrays.
+
+An identical complete history that includes assistant/tool context may reuse one already-inferred conversation and is labeled **Repeated request history (retry or replay)**. Each incoming inference remains distinct. Opening-only duplicate prompts stay separate because they can be independent sessions. Duplicate checkpoints within the same established group/turn no longer make later continuation ambiguous; distinct origins and different models remain separate. Readable and the request Inspector explain why a predecessor was accepted or refused. A unique rewritten-history candidate with the same latest user message can be opened for comparison without merging conversations.
+
+Scheduler admission can be associated with the sole unmatched incoming request even when older requests are running, provided every already-active scheduler UUID is attributed. Output then follows its explicit scheduler UUID back to that request. Multiple unmatched arrivals or an unattributed active scheduler request still prevent association. This improves output continuity under concurrency without relaxing the stricter, isolated-lifetime requirements for completion INFO metadata.
 
 Messages that explicitly identify themselves as Hermes gateway background-process completion notifications receive a concise **Background process notification** label and a matching request description. The original message role and contents are preserved. This identifies the reported notification, not independent proof of tool execution, and does not relax scheduler/completion correlation.
 
@@ -74,13 +92,13 @@ Missing sources are retried. Evidence that has been deleted or overwritten canno
 
 ## Architecture and limits
 
-The file reader streams 64 KiB chunks into an in-memory evidence index. It retains compact event metadata, source offsets/digests, conversation fingerprints, and the unfinished record; full request/output bodies are loaded on demand. Incremental history lookup uses hashed message-prefix chains. No SQLite, database service, network, telemetry, privileged helper, or background launch agent is used.
+The file reader streams 64 KiB chunks into an in-memory evidence index. It retains compact metadata, bounded previews, and source offsets/digests for every record, plus derived event metadata, conversation fingerprints, and the unfinished record; full request/output bodies are loaded on demand. Incremental history lookup uses hashed message-prefix chains. No SQLite, database service, network, telemetry, privileged helper, or background launch agent is used.
 
-- No whole-file size limit. The verified mixed synthetic source exceeds 2 GiB. Index memory grows with the number of relevant events and conversation histories, not total source bytes.
+- No whole-file size limit. The verified mixed synthetic source exceeds 2 GiB. Index memory grows with the number of records, derived events, and conversation histories, not the size of retained full bodies.
 - Restart rebuilds the index; no private log content is cached to disk.
 - A single record has a 64 MiB safety ceiling. Exceeding it stops that update and pauses monitoring with an explicit error; previously indexed evidence remains available. On initial loading, the error instead explains that no partial index was opened. Neither path skips records or modifies the source log.
 - Very long individual turns use 200-event pages to keep the proven stable card layout responsive. No events are omitted; inference numbering is retained across pages. Verified against the actual 42-inference / 207-event code-review turn and a synthetic 125-inference / 499-event turn, including incremental ingestion and access to the final evidence.
-- Incoming request/scheduler association remains inferred when no shared identifier exists. Concurrent ambiguous requests remain unpaired. Tool results are agent-reported evidence, not independent execution telemetry.
+- Incoming request/scheduler association remains inferred when no shared identifier exists. Concurrent ambiguous requests remain unpaired; individually attributable admissions can still be followed while older identified requests run. Tool results are agent-reported evidence, not independent execution telemetry.
 - Context-reset candidates never merge conversations. No token counts are estimated from characters.
 - Plain-text generated output can imitate native log headers; that ambiguity cannot be eliminated by the inspector.
 - Search scans relevant evidence on demand, so very large event populations can take time. It is cancellable and does not block the interface.
@@ -94,11 +112,13 @@ Requires Apple Silicon, macOS 27+, and the installed Swift/macOS SDK. The verifi
 cd /Users/petervisc/git_root/omlx-inspector
 ./Tools/build.sh
 INSPECTOR_TEST_LOG=/Users/petervisc/.omlx/logs/server.log.2026-11-20 \
-  INSPECTOR_COMPLETION_LOG=/Users/petervisc/.omlx/logs/server.log \
+INSPECTOR_COMPLETION_LOG=/Users/petervisc/.omlx/logs/server.log.2026-11-21 \
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 ```
 
 Output: `build/oMLX Inspector.app`, locally ad-hoc signed and verified. No machine-wide development-tool configuration changes are made. Both app build methods use the recursive Swift source list in `Tools/source_files.py`; nested source folders and paths containing spaces are included. Verify discovery with `python3 Tools/test_source_files.py`. The Xcode project is regenerated with `python3 Tools/make_project.py`; the direct compiler build remains the supported path because this machine's Xcode build launcher has a framework mismatch.
+
+For restricted build hosts, set `CLANG_MODULE_CACHE_PATH` and `SWIFT_MODULECACHE_PATH` to a writable directory, and `INSPECTOR_DISABLE_COMPILER_SANDBOX=1` when nested compiler-plugin sandboxes are unavailable. This changes only that build invocation. The direct build clears build-product extended attributes before signing. `INSPECTOR_BUILD_DIR` optionally places the application outside the checkout; use a directory outside cloud-synced Documents when the file provider reintroduces Finder metadata that invalidates strict signing checks. For SwiftPM verification on such a host, the tested fallback is `--build-system native -debug-info-format none --disable-sandbox`, with `--cache-path`, `--config-path`, and `--security-path` in writable scratch directories.
 
 Optional large-file test (creates and deletes its own disposable 2 GiB log):
 
@@ -110,3 +130,5 @@ INSPECTOR_LARGE_LOG_BYTES=2147483648 \
 `Tools/benchmark.swift` is a standalone optimized indexing benchmark; compile it with `Sources/InspectorCore/*.swift`. `Tools/ui_fixture.py` creates/extends/rotates only disposable logs under `build/verification` for native monitoring checks. Neither is an application dependency.
 
 See [verification](VERIFICATION.md), [Phase 2 decisions](Docs/Phase-2-Implementation.md), and [review handoff](Docs/Phase-2-Handoff.md).
+
+Version 0.3.0's changes, measurements, and review instructions are in [Log Records review](Docs/Log-Records-Review.md).

@@ -68,13 +68,49 @@ final class BranchHistoryTests: XCTestCase {
         XCTAssertEqual(visible.turns.flatMap(\.events).filter { $0.kind == .result }.count, 0)
         XCTAssertEqual(requests(live).last?.metrics?.previousRequest, requests(full).last?.metrics?.previousRequest)
     }
-    func testAmbiguousLongestAncestorDoesNotFallBackToShorterMatch() throws {
+    func testRepeatedRichHistoryKeepsOneOriginForLaterContinuation() throws {
         let prior = base + exchange
         let s = try LogReader.load(temp(request(base) + request(prior) + request(prior) + request(prior + answer + [["role": "user", "content": notification]])))
         let last = try XCTUnwrap(requests(s).last)
-        XCTAssertNil(last.continuation?.retainedMessages)
-        XCTAssertNil(last.metrics?.previousRequest)
+        let events = requests(s)
+        XCTAssertEqual(events[2].continuation?.retainedMessages, 4)
+        XCTAssertEqual(events[2].continuation?.reason, "Repeated request history (retry or replay)")
+        XCTAssertEqual(events[2].metrics?.previousRequest, events[1].id)
+        XCTAssertEqual(last.continuation?.retainedMessages, 4)
+        XCTAssertEqual(last.metrics?.previousRequest, events[2].id)
+        XCTAssertEqual(Set(s.turns.map(\.group)).count, 1)
+        XCTAssertEqual(s.callCount, 1)
+    }
+    func testIdenticalOpeningPromptsRemainSeparateAndAmbiguousDescendantDoesNotMerge() throws {
+        let s = try LogReader.load(temp(request(base) + request(base) + request(base + exchange)))
+        let events = requests(s)
+        XCTAssertEqual(Set(s.turns.map(\.group)).count, 3)
+        XCTAssertNil(events.last?.continuation?.retainedMessages)
+        XCTAssertTrue(events.last?.continuation?.explanation?.contains("No unique predecessor") == true)
+    }
+    func testInterleavedStreamsAndReplayedOldCheckpointKeepTheirOwnHistories() throws {
+        let other: [[String: Any]] = [["role": "user", "content": "Independent stream"]]
+        let rich = base + exchange
+        let later = rich + answer + [["role": "user", "content": "Follow up"]]
+        let s = try LogReader.load(temp(request(base) + request(other) + request(rich) + request(later)
+            + request(other + [["role": "assistant", "content": "Other answer"]]) + request(rich) + request(rich + answer)))
+        let events = requests(s)
+        XCTAssertEqual(Set(s.turns.map(\.group)).count, 2)
+        XCTAssertEqual(events[5].metrics?.previousRequest, events[2].id)
+        XCTAssertEqual(events[6].metrics?.previousRequest, events[5].id)
+        XCTAssertEqual(s.callCount, 1)
+        XCTAssertEqual(s.requestCount, 7)
+    }
+    func testRewrittenToolHistoryOffersComparisonWithoutMerging() throws {
+        let rich = base + exchange
+        var changed = rich
+        changed[3]["content"] = "Compacted terminal result"
+        let s = try LogReader.load(temp(request(rich) + request(changed)))
+        let events = requests(s)
         XCTAssertNotEqual(s.turns.first?.group, s.turns.last?.group)
+        XCTAssertTrue(events[1].metrics?.possibleReset == true)
+        XCTAssertEqual(events[1].metrics?.previousRequest, events[0].id)
+        XCTAssertNil(events[1].continuation?.retainedMessages)
     }
     func testChangedHistoryAndOrdinaryBackgroundTextAreNotMergedOrRelabeled() throws {
         let prior = base + exchange

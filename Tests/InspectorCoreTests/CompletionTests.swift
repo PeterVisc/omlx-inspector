@@ -235,6 +235,38 @@ final class CompletionTests: XCTestCase {
         XCTAssertEqual(requests(s).count, 2)
         XCTAssertTrue(requests(s).allSatisfy { $0.completion == nil })
     }
+    func testConcurrentAdmissionsKeepOutputsWithTheirRequestsWithoutGuessingCompletion() throws {
+        let text = request("a") + line("Added request a with 100 prompt tokens", 100)
+            + request("b", 200) + line("Added request b with 100 prompt tokens", 300)
+            + line("Request b finished: stop, 12 tokens", 1000)
+            + line("Request b generated text:\nB output", 1000, "omlx.scheduler", "TRACE") + info("stop", 1010)
+            + line("Request a finished: stop, 12 tokens", 1500)
+            + line("Request a generated text:\nA output", 1500, "omlx.scheduler", "TRACE") + info("stop", 1510)
+        let s = try LogReader.load(temp(text))
+        XCTAssertEqual(requests(s).map(\.requestID), ["a", "b"])
+        XCTAssertTrue(requests(s).allSatisfy { $0.completion == nil })
+        XCTAssertFalse(s.turns.contains { $0.title == "Unlinked model output" })
+        for turn in s.turns where turn.group != 0 {
+            XCTAssertEqual(turn.events.first { $0.kind == .request }?.requestID, turn.events.first { $0.kind == .output }?.requestID)
+        }
+    }
+    func testUnattributedActiveRequestBlocksNewAdmissionUntilItFinishes() throws {
+        let text = request("a") + request("b", 50) + line("Added request a with 100 prompt tokens", 100)
+            + request("c", 200) + line("Added request c with 100 prompt tokens", 300)
+            + line("Request c generated text:\nC output", 400, "omlx.scheduler", "TRACE")
+        let s = try LogReader.load(temp(text))
+        XCTAssertTrue(requests(s).allSatisfy { $0.requestID == nil })
+        XCTAssertTrue(s.turns.contains { $0.title == "Unlinked model output" })
+    }
+    func testCompletionNavigationUsesTheInfoRecordRatherThanIncomingBody() throws {
+        let s = try LogReader.load(temp(request() + execution() + info()))
+        let event = try XCTUnwrap(requests(s).first)
+        let original = try XCTUnwrap(s.record(containing: event))
+        let completion = try XCTUnwrap(s.record(containing: event, completion: true))
+        XCTAssertNotEqual(original.id, completion.id)
+        XCTAssertEqual(completion.source, event.completion?.source)
+        XCTAssertEqual(try LogReader.detail(completion, snapshot: s).raw, info())
+    }
     func testDuplicateCompletionDoesNotReassign() throws {
         let s = try LogReader.load(temp(request() + execution() + info() + info("stop", 1020)))
         XCTAssertEqual(requests(s)[0].completion?.finishReason, "tool_calls")
