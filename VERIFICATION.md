@@ -1,4 +1,37 @@
-# Phase 1 verification — 2026-11-20
+# Phase 2 verification — November 20, 2026
+
+## Delivery
+
+Version **0.2.0 (7)**, native arm64 macOS app, installed at `/Users/petervisc/Applications/oMLX Inspector.app`. Phase 2 was explicitly authorized after the user approved the 0.1.5 timeline behavior. The original specification is preserved.
+
+## Automated results
+
+- **40 tests passed, zero failures, zero skips** in the release run with real-log and large-file checks enabled (11.8 seconds). The strengthened cancellation check was subsequently rerun separately.
+- Actual source reconstruction: **51 requests, 51 generated outputs, 45 structured tool calls, 15 navigation entries** in the tested snapshot. The source may continue growing normally.
+- Specific Request 2 (November 20, 15:16:15): eight messages, six retained/two new; terminal arguments/result remain accessible. Structured source round trips and larger request/tool-definition coverage passed.
+- Added coverage: arbitrary 17-byte chunk boundaries and UTF-8, incremental/full-load equivalence, no idle rereads, stable provisional output IDs, incomplete next headers preserving preceding evidence, rotation, missing-file return, truncation/rewrite detection, context changes and scheduler metrics, uncertain compaction without merging, one-to-one result links, full-content search and result limits, category filters, cancellation, and 3,000 independent conversations.
+- A **2,148,295,928-byte** synthetic log indexed in **9.92 seconds**; appending a 62-byte record caused exactly 62 bytes of ingestion.
+- Separate optimized mixed benchmark: **2,148,185,727 bytes**, **531,733 records**, **2,069 turns**, **10.23 seconds**; a 66-byte append processed in **0.0015 seconds**. Maximum resident set size was **20,512,768 bytes** (about 20.5 MB), measured for the standalone benchmark process, not the GUI. These fixtures are synthetic and do not establish performance for every event density or record size.
+- The memory benchmark caught autoreleased Foundation read buffers accumulating across a scan. A chunk-scoped autorelease pool now includes both FileHandle reads and parsing. Prefix-chain lookup avoids scanning all conversations per request.
+
+## Native UI checks
+
+- Real log opens normally; the approved timeline and Inspector layout remain recognizable.
+- Request 2's Readable view shows 15,214 scheduler-reported prompt tokens, +49 from its predecessor, 32 generated tokens, and 0.975 seconds from scheduler add to finish, all with association qualifications.
+- Search for the known terminal timestamp returned both the actual tool-result event and containing request; selecting the result navigated directly to it. Tools/results filtering showed the two matching events without discarding Inspector evidence.
+- Disposable synthetic log: Return to Live followed request/output 21 after append. Manual upward scrolling paused following. Request 14 remained selected and its card retained the same screen position when request/output 22 arrived; the new-event count increased by four. Card clicks did not move the viewport.
+- Rotating only the disposable fixture preserved the historical view, rebound Source to the existing `.log.1` file, and offered Open current log. Opening it showed a separate new generation, without merging histories.
+- Appending an incomplete request displayed Partial record pending; completing it produced one new request and removed the pending indicator.
+- Relaunch restored the last source, digest-validated selection, and Source representation with following paused. Final real-log checks verified Previous request navigation and preserved Structured expansion/field selection across representation changes. The app was left on Request 2 in Readable.
+- Build and strict installed signature verification passed. Native accessibility inspection sometimes reports an inconsistent monitoring-toggle name; full VoiceOver polish remains outstanding.
+
+## Scope of assurance
+
+No real oMLX/Hermes data or configuration was written, renamed, truncated, or rotated. All mutation/recovery tests used project-owned temporary fixtures. Log content was neither executed nor transmitted. The GUI's whole-process memory and prolonged production behavior have not been formally benchmarked; Phase 3 soak and accessibility testing remain appropriate.
+
+---
+
+# Historical Phase 1 verification — 2026-11-20
 
 ## Delivered
 

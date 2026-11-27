@@ -4,88 +4,6 @@ import AppKit
 import InspectorCore
 #endif
 
-@MainActor @Observable final class Workspace {
-    var snapshot: LogSnapshot?
-    var turnID: String?
-    var eventID: String?
-    var relatedNavigation = 0
-    var detail: EventDetail?
-    var loading = false
-    var detailLoading = false
-    var error: String?
-    var detailError: String?
-    var inspector = true
-    var showContext = false
-    var appearance = "System"
-    var mode = "Readable"
-    var structuredStates: [String: StructuredViewState] = [:]
-    var visibleCharacters = 80000
-    var loadSeconds: Double = 0
-    private var task: Task<Void, Never>?
-    private var detailTask: Task<Void, Never>?
-    private var remembered: [String: String] = [:]
-    var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
-    var event: InspectorEvent? { turn?.events.first { $0.id == eventID } }
-    var visibleEvents: [InspectorEvent] { turn?.events.filter { showContext || $0.kind != .context } ?? [] }
-    var text: String {
-        guard let detail else { return "" }
-        if mode == "Source" { return detail.raw }
-        if mode == "Structured" { return detail.structured }
-        return detail.readable
-    }
-    func open() {
-        let panel = NSOpenPanel(); panel.title = "Open an oMLX log"; panel.message = "Read a snapshot of an existing log. The source file will not be changed."
-        panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
-        panel.directoryURL = snapshot?.url.deletingLastPathComponent() ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".omlx/logs")
-        if panel.runModal() == .OK, let url = panel.url { load(url) }
-    }
-    func load(_ url: URL) {
-        task?.cancel(); detailTask?.cancel(); loading = true; error = nil
-        task = Task {
-            let start = Date()
-            let worker = Task.detached(priority: .userInitiated) { try LogReader.load(url) }
-            do {
-                let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
-                guard !Task.isCancelled else { return }
-                snapshot = result; remembered = [:]; structuredStates = [:]; detail = nil; eventID = nil
-                turnID = result.turns.first(where: { $0.requests > 1 })?.id ?? result.turns.first?.id
-                loadSeconds = Date().timeIntervalSince(start); loading = false; selectTurn()
-            } catch {
-                guard !Task.isCancelled else { return }
-                self.error = error.localizedDescription; loading = false
-            }
-        }
-    }
-    func cancel() { task?.cancel(); loading = false }
-    func selectTurn() {
-        guard let turn else { eventID = nil; return }
-        eventID = remembered[turn.id] ?? visibleEvents.first?.id
-        selectEvent()
-    }
-    func selectEvent() {
-        detailTask?.cancel(); detail = nil; detailError = nil; visibleCharacters = 80000
-        guard let event, let snapshot else { detailLoading = false; return }
-        if let turnID { remembered[turnID] = event.id }
-        detailLoading = true
-        detailTask = Task {
-            do {
-                let value = try await Task.detached(priority: .userInitiated) { try LogReader.detail(event, snapshot: snapshot) }.value
-                guard !Task.isCancelled else { return }
-                if structuredStates[event.id] == nil { structuredStates[event.id] = StructuredViewState() }
-                detail = value; detailLoading = false
-            } catch {
-                guard !Task.isCancelled else { return }
-                detailError = error.localizedDescription; detailLoading = false
-            }
-        }
-    }
-    func related() {
-        guard let id = event?.linkedEvent, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
-        remembered[t.id] = id; turnID = t.id; eventID = id; relatedNavigation += 1; selectEvent()
-    }
-    func copy() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
-}
-
 @main struct InspectorApp: App {
     @State private var workspace = Workspace()
     var body: some Scene {
@@ -99,7 +17,11 @@ import InspectorCore
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open Log…") { workspace.open() }.keyboardShortcut("o")
-                Button("Reopen Snapshot") { if let url = workspace.snapshot?.url { workspace.load(url) } }.keyboardShortcut("r").disabled(workspace.snapshot == nil || workspace.loading)
+                Button("Reindex Log") { if let url = workspace.snapshot?.url { workspace.load(url) } }.keyboardShortcut("r").disabled(workspace.snapshot == nil || workspace.loading)
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Search Events…") { workspace.searchPresented = true }.keyboardShortcut("f")
+                Button("Return to Live") { workspace.monitoring = true; workspace.followLatest() }.keyboardShortcut("l", modifiers: [.command, .shift])
             }
             CommandGroup(after: .sidebar) {
                 Toggle("Show Inspector", isOn: $workspace.inspector).keyboardShortcut("i", modifiers: [.command, .option])
@@ -128,13 +50,20 @@ struct InspectorWindow: View {
                 HStack(spacing: 7) {
                     Image(systemName: "waveform.path").foregroundStyle(.teal)
                     Text("oMLX Inspector").fontWeight(.semibold)
-                    Text("PHASE 1").font(.system(size: 9, weight: .bold, design: .rounded)).padding(.horizontal, 5).padding(.vertical, 3).background(.quaternary, in: Capsule())
+                    Text("LIVE INSPECTOR").font(.system(size: 9, weight: .bold, design: .rounded)).padding(.horizontal, 5).padding(.vertical, 3).background(.quaternary, in: Capsule())
                 }
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if workspace.loading { ProgressView().controlSize(.small); Button("Cancel") { workspace.cancel() } }
-                Button { if let url = workspace.snapshot?.url { workspace.load(url) } } label: { Label("Reopen Snapshot", systemImage: "arrow.clockwise") }.disabled(workspace.snapshot == nil || workspace.loading).help("Reopen to include newly appended records")
+                Button { if let url = workspace.snapshot?.url { workspace.load(url) } } label: { Label("Reindex Log", systemImage: "arrow.clockwise") }.disabled(workspace.snapshot == nil || workspace.loading).help("Rebuild the source index (⌘R)")
+                Button { workspace.searchPresented = true } label: { Label("Search Events", systemImage: "magnifyingglass") }.help("Search complete event content (⌘F)").disabled(workspace.snapshot == nil)
+                Toggle(isOn: $workspace.monitoring) { Label("Monitor Log", systemImage: "waveform") }.toggleStyle(.button).accessibilityLabel("Monitor Log").help("Read appended records while the application is open")
                 Menu {
+                    if !workspace.rotatedSources.isEmpty {
+                        Section("Previous log files") {
+                            ForEach(workspace.rotatedSources, id: \.self) { url in Button(url.lastPathComponent) { workspace.load(url) } }
+                        }
+                    }
                     Picker("Appearance", selection: $workspace.appearance) { ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) } }
                     Toggle("Show carried assistant context", isOn: $workspace.showContext)
                 } label: { Label("View Options", systemImage: "slider.horizontal.3") }
@@ -142,9 +71,23 @@ struct InspectorWindow: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { status }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let notice = workspace.recoveryNotice {
+                HStack {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                    Text(notice).font(.caption)
+                    if workspace.pendingReplacement != nil { Text("Your historical view is retained.").font(.caption); Button("Open current log") { workspace.openCurrentGeneration() } }
+                    Spacer()
+                    Button { workspace.recoveryNotice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).disabled(workspace.pendingReplacement != nil)
+                }.padding(10).background(.bar)
+            }
+        }
+        .task { workspace.restore() }
+        .sheet(isPresented: $workspace.searchPresented) { EventSearch(workspace: workspace) }
         .alert("Unable to open log", isPresented: Binding(get: { workspace.error != nil }, set: { if !$0 { workspace.error = nil } })) { Button("OK") { workspace.error = nil } } message: { Text(workspace.error ?? "") }
         .onChange(of: workspace.turnID) { workspace.selectTurn() }
         .onChange(of: workspace.eventID) { workspace.selectEvent() }
+        .onChange(of: workspace.filter) { workspace.timelinePage = 0 }
         .onChange(of: workspace.showContext) { if !workspace.visibleEvents.contains(where: { $0.id == workspace.eventID }) { workspace.eventID = workspace.visibleEvents.first?.id } }
     }
     private var sidebar: some View {
@@ -158,10 +101,11 @@ struct InspectorWindow: View {
             }.padding(18)
             Divider()
             if let s = workspace.snapshot {
-                List(selection: $workspace.turnID) {
-                    ForEach(Array(Set(s.turns.map(\.group))).sorted(), id: \.self) { group in
+                let groups = Dictionary(grouping: s.turns, by: \.group)
+                List(selection: Binding(get: { workspace.turnID }, set: { workspace.following = false; workspace.turnID = $0 })) {
+                    ForEach(groups.keys.sorted(), id: \.self) { group in
                         Section(group == 0 ? "Diagnostics" : "Conversation \(group) · inferred") {
-                            ForEach(s.turns.filter { $0.group == group }) { turn in
+                            ForEach(groups[group] ?? []) { turn in
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(turn.title).font(.system(size: 12, weight: .medium)).lineLimit(3)
                                     HStack(spacing: 9) {
@@ -194,12 +138,31 @@ struct InspectorWindow: View {
                     }.font(.system(size: 10)).foregroundStyle(.secondary)
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
+                HStack(spacing: 12) {
+                    Picker("Show", selection: $workspace.filter) { ForEach(EventFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.frame(maxWidth: 210)
+                    Text("\(workspace.visibleEvents.count) events").font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if workspace.following {
+                        Label("Following", systemImage: "dot.radiowaves.left.and.right").font(.caption).foregroundStyle(.teal)
+                        Button("Pause") { workspace.following = false }
+                    } else {
+                        Button(workspace.newEvents > 0 ? "Return to Live · \(workspace.newEvents) new" : "Return to Live") { workspace.monitoring = true; workspace.followLatest() }
+                            .help("Follow the newest event. Scrolling or selecting a card pauses following (⇧⌘L).")
+                    }
+                }.controlSize(.small).padding(.horizontal, 16).padding(.vertical, 9)
+                if workspace.pageCount > 1 {
+                    HStack {
+                        Button("Previous events") { workspace.following = false; workspace.timelinePage = max(0, workspace.timelinePage - 1) }.disabled(workspace.timelinePage == 0)
+                        Spacer(); Text("Page \(workspace.timelinePage + 1) of \(workspace.pageCount)").font(.caption); Spacer()
+                        Button("Next events") { workspace.following = false; workspace.timelinePage = min(workspace.pageCount - 1, workspace.timelinePage + 1) }.disabled(workspace.timelinePage + 1 >= workspace.pageCount)
+                    }.controlSize(.small).padding(.horizontal, 16).padding(.bottom, 8)
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         // Eager layout keeps the document's measured heights stable during
                         // selection; List's estimated offscreen row heights can shift it.
                         VStack(spacing: 0) {
-                            ForEach(turn.timelineCycles(showContext: workspace.showContext)) { cycle in
+                            ForEach(workspace.visibleCycles) { cycle in
                                 if let number = cycle.number {
                                     HStack(spacing: 8) {
                                         Image(systemName: number == 1 ? "arrow.turn.down.right" : "arrow.down")
@@ -209,7 +172,7 @@ struct InspectorWindow: View {
                                         .padding(.top, 12).padding(.bottom, 6)
                                 }
                                 ForEach(cycle.events) { event in
-                                    Button { timelineFocused = true; workspace.eventID = event.id } label: {
+                                    Button { timelineFocused = true; workspace.clickEvent(event) } label: {
                                         EventRow(event: event, selected: workspace.eventID == event.id,
                                                  inCycle: cycle.number != nil,
                                                  lastInCycle: cycle.events.last?.id == event.id)
@@ -222,6 +185,12 @@ struct InspectorWindow: View {
                             }
                         }.padding(.horizontal, 14).padding(.bottom, 12)
                     }
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .interacting || phase == .tracking { workspace.following = false }
+                    }
+                    .overlay {
+                        if workspace.visibleEvents.isEmpty { ContentUnavailableView("No matching events", systemImage: "line.3.horizontal.decrease", description: Text("Choose another category to see this turn's events.")) }
+                    }
                     .focusable()
                     .focusEffectDisabled()
                     .focused($timelineFocused)
@@ -231,14 +200,14 @@ struct InspectorWindow: View {
                         guard !events.isEmpty else { return }
                         let current = events.firstIndex(where: { $0.id == workspace.eventID }) ?? 0
                         let next = min(max(current + (direction == .down ? 1 : -1), 0), events.count - 1)
-                        workspace.eventID = events[next].id
-                        proxy.scrollTo(events[next].id)
+                        workspace.following = false; workspace.eventID = events[next].id
+                        workspace.revealPage(); workspace.relatedNavigation += 1
                     }
                     // Mouse selection never requests a reveal. Keyboard navigation and
                     // explicit “View call / result” navigation still bring targets into view.
-                    .onChange(of: workspace.relatedNavigation) { if let id = workspace.eventID { proxy.scrollTo(id) } }
+                    .onChange(of: workspace.relatedNavigation) { if let id = workspace.eventID { proxy.scrollTo(id, anchor: workspace.following ? .bottom : nil) } }
                     .onAppear { if let id = workspace.eventID { proxy.scrollTo(id) } }
-                }.id(turn.id)
+                }.id("\(turn.id)-\(workspace.timelinePage)")
             } else {
                 VStack(spacing: 18) {
                     Image(systemName: "waveform.path").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(.teal)
@@ -246,7 +215,7 @@ struct InspectorWindow: View {
                     Text("Turn verbose inference logs into a readable execution history.\nInspect requests, model output, and tool interactions.")
                         .multilineTextAlignment(.center).foregroundStyle(.secondary).lineSpacing(4)
                     Button("Open an oMLX Log…") { workspace.open() }.buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
-                    Text("LOCAL  ·  READ-ONLY  ·  SNAPSHOT").font(.system(size: 10, weight: .medium)).tracking(1.2).foregroundStyle(.tertiary)
+                    Text("LOCAL  ·  READ-ONLY  ·  PRIVATE").font(.system(size: 10, weight: .medium)).tracking(1.2).foregroundStyle(.tertiary)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.background(Color(nsColor: .textBackgroundColor))
@@ -266,6 +235,9 @@ struct InspectorWindow: View {
                     HStack {
                         Text("Lines \(e.evidence.source.line)–\(e.evidence.source.endLine)")
                         Spacer()
+                        if e.metrics?.previousRequest != nil {
+                            Button(e.metrics?.possibleReset == true ? "Comparison candidate →" : "Previous request →") { workspace.previousRequest() }.buttonStyle(.link)
+                        }
                         if e.linkedEvent != nil { Button(e.kind == .call ? "View result →" : "View call →") { workspace.related() }.buttonStyle(.link) }
                     }.font(.caption)
                     Picker("Representation", selection: $workspace.mode) {
@@ -298,9 +270,11 @@ struct InspectorWindow: View {
     private var status: some View {
         HStack(spacing: 8) {
             Image(systemName: "lock.shield").foregroundStyle(.teal)
-            Text("Read-only snapshot").fontWeight(.medium)
+            Text(workspace.monitoring ? "Read-only · Monitoring" : "Read-only · Monitoring paused").fontWeight(.medium)
             if let s = workspace.snapshot {
-                Text("· \(ByteCountFormatter.string(fromByteCount: Int64(s.size), countStyle: .file)) · \(s.recordCount.formatted()) records · opened in \(workspace.loadSeconds, specifier: "%.2f")s").foregroundStyle(.secondary)
+                Text("· \(ByteCountFormatter.string(fromByteCount: Int64(s.size), countStyle: .file)) · \(s.recordCount.formatted()) records").foregroundStyle(.secondary)
+                if s.hasPartialRecord { Text("· Partial record pending").foregroundStyle(.orange) }
+                if workspace.monitorStatus.hasPrefix("Waiting") { Text(workspace.monitorStatus).foregroundStyle(.orange).lineLimit(1).help(workspace.monitorStatus) }
                 Spacer()
                 if !s.warnings.isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).help(s.warnings.joined(separator: "\n")) }
                 Text(s.url.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(s.url.path)

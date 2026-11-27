@@ -1,9 +1,12 @@
 import Foundation
+import CryptoKit
 
-struct EvidenceBuilder {
-    struct History { var hashes: [String]; var group: Int; var turn: Int }
+struct EvidenceBuilder: Sendable {
+    struct History: Sendable { var hashes: [String]; var group: Int; var turn: Int; var requestID: String; var fields: [String: String]; var lastUser: String?; var chain: String }
     var turns: [InspectorTurn] = []
     var histories: [History] = []
+    var historyChains: [String: [Int]] = [:]
+    var historiesByUser: [String: [Int]] = [:]
     var nextGroup = 1
     var warnings: [String] = []
     var pending: [(turn: Int, event: Int)] = []
@@ -11,6 +14,8 @@ struct EvidenceBuilder {
     var scheduler: [String: (turn: Int, event: Int)] = [:]
     var calls: [String: [(turn: Int, event: Int)]] = [:]
     var diagnostics: Int? = nil
+
+    mutating func warn(_ message: String) { if !warnings.contains(message) { warnings.append(message) } }
 
     mutating func diagnostic(_ r: LogRecord, title: String, note: String = "Observed log record; not automatically attributed to a user turn.") {
         if diagnostics == nil {
@@ -22,12 +27,12 @@ struct EvidenceBuilder {
     mutating func consume(_ r: LogRecord) throws {
         try Task.checkCancellation()
         if r.body.hasPrefix("Incomplete final record") || r.logger == "unknown" {
-            diagnostic(r, title: "Incomplete or unframed record"); warnings.append("Some source content could not be framed as complete records."); return
+            diagnostic(r, title: "Incomplete or unframed record"); warn("Some source content could not be framed as complete records."); return
         }
         if r.logger == "omlx.server", r.body.hasPrefix("Incoming POST /v1/chat/completions — body:") {
             do { try request(r) } catch {
                 diagnostic(r, title: "Request could not be decoded")
-                warnings.append("At least one request body could not be decoded.")
+                warn("At least one request body could not be decoded.")
                 // An unparsed incoming request prevents safe temporal linking.
                 pending.removeAll()
             }
@@ -37,13 +42,26 @@ struct EvidenceBuilder {
             if pending.count == 1 && active.isEmpty {
                 let p = pending[0]; scheduler[m[0]] = p
                 turns[p.turn].events[p.event].requestID = m[0]
+                turns[p.turn].events[p.event].metrics?.promptTokens = Int(m[1])
+                turns[p.turn].events[p.event].metrics?.schedulerStart = r.timestamp
                 turns[p.turn].events[p.event].note += " Scheduler association inferred from an isolated request sequence; \(m[1]) prompt tokens reported by scheduler."
             } else if !pending.isEmpty {
-                warnings.append("Overlapping or ambiguous requests were not paired to scheduler output.")
+                warn("Overlapping or ambiguous requests were not paired to scheduler output.")
             }
             pending.removeAll(); active.insert(m[0]); return
         }
-        if r.logger == "omlx.scheduler", let m = LogReader.captures(#"^Request (\S+) finished:"#, r.body) { active.remove(m[0]); return }
+        if r.logger == "omlx.scheduler", let m = LogReader.captures(#"^Request (\S+) finished:"#, r.body) {
+            if let p = scheduler[m[0]] {
+                if let tokens = LogReader.captures(#"finished: .*, (\d+) tokens"#, r.body)?.first {
+                    turns[p.turn].events[p.event].metrics?.generatedTokens = Int(tokens)
+                }
+                if let start = turns[p.turn].events[p.event].metrics?.schedulerStart,
+                   let seconds = Self.elapsed(start, r.timestamp), seconds >= 0 {
+                    turns[p.turn].events[p.event].metrics?.elapsedSeconds = seconds
+                }
+            }
+            active.remove(m[0]); return
+        }
         if r.logger == "omlx.scheduler", let m = LogReader.captures(#"^Request (\S+) generated text:"#, r.body) {
             let parts = r.body.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
             let body = parts.count > 1 ? String(parts[1]) : ""
@@ -72,10 +90,18 @@ struct EvidenceBuilder {
         let x = try LogReader.json(r)
         guard let messages = x["messages"] as? [[String: Any]], !messages.isEmpty else { throw InspectorError.invalid("Missing messages") }
         let hashes = messages.map(LogReader.fingerprint)
-        let candidates = histories.indices.filter { idx in
-            let h = histories[idx].hashes
-            return h.count < hashes.count && Array(hashes.prefix(h.count)) == h
+        let fields = x.filter { $0.key != "messages" }.mapValues(LogReader.fingerprint)
+            .merging(["system instructions": LogReader.fingerprint(messages.filter { ["system", "developer"].contains($0["role"] as? String ?? "") })]) { _, new in new }
+        let lastUser = messages.last(where: { $0["role"] as? String == "user" }).map(LogReader.fingerprint)
+
+        // Lookup complete predecessor chains in O(message count), rather than
+        // scanning every historical conversation for every incoming request.
+        var chain = ""
+        let chains = hashes.map { hash in
+            chain = SHA256.hash(data: Data((chain + hash).utf8)).description
+            return chain
         }
+        let candidates = chains.dropLast().flatMap { historyChains[$0] ?? [] }
         let bestLength = candidates.map { histories[$0].hashes.count }.max() ?? 0
         let best = candidates.filter { histories[$0].hashes.count == bestLength }
         let matched = best.count == 1 ? best.first : nil
@@ -104,7 +130,7 @@ struct EvidenceBuilder {
             } else if role == "tool" {
                 let toolID = m["tool_call_id"] as? String
                 let eligible = toolID.flatMap { calls["\(group):\($0)"] } ?? []
-                let linked = eligible.count == 1 ? eligible[0] : nil
+                let linked = eligible.count == 1 && turns[eligible[0].turn].events[eligible[0].event].linkedEvent == nil ? eligible[0] : nil
                 let name = linked.map { turns[$0.turn].events[$0.event].title } ?? "Unmatched tool"
                 var event = InspectorEvent(id: eid, kind: .result, title: "\(name) result", summary: LogReader.resultSummary(content), timestamp: r.timestamp, note: note + " This is an agent-reported result, not independent execution telemetry.", evidence: ref, toolID: toolID)
                 if let p = linked {
@@ -164,10 +190,42 @@ struct EvidenceBuilder {
             reason = "Continuing with new conversation context"
         }
         let continuation = RequestContinuation(reason: reason, totalMessages: messages.count, retainedMessages: matched == nil ? nil : skip)
-        let event = InspectorEvent(id: "r\(r.source.offset)", kind: .request, title: "Request \(n)", summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions", timestamp: r.timestamp, note: "Observed incoming request. \(skip) unchanged messages suppressed in the timeline. Complete history, system instructions, reasoning fields, tools, and parameters remain in Structured / Source.", evidence: Evidence(source: r.source), continuation: continuation)
+        var metrics = RequestMetrics()
+        let possible = matched == nil ? (lastUser.flatMap { historiesByUser[$0] } ?? []).filter {
+            let h = histories[$0]
+            return lastUser != nil && h.lastUser == lastUser && h.hashes != hashes &&
+                Set(h.hashes).intersection(hashes).count >= 2 &&
+                (hashes.count < h.hashes.count || fields["system instructions"] != h.fields["system instructions"])
+        } : []
+        if let prior = matched ?? (possible.count == 1 ? possible.first : nil) {
+            let h = histories[prior]
+            metrics.previousRequest = h.requestID
+            metrics.comparisonInferred = true
+            metrics.possibleReset = matched == nil
+            metrics.changedFields = Set(fields.keys).union(h.fields.keys).filter { fields[$0] != h.fields[$0] }.sorted()
+        }
+        let event = InspectorEvent(id: "r\(r.source.offset)", kind: .request, title: "Request \(n)", summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions", timestamp: r.timestamp, note: "Observed incoming request. \(skip) unchanged messages suppressed in the timeline. Complete history, system instructions, reasoning fields, tools, and parameters remain in Structured / Source.", evidence: Evidence(source: r.source), continuation: continuation, metrics: metrics)
         pending.append((turn, turns[turn].events.count)); turns[turn].events.append(event)
-        if let i = matched { histories[i] = History(hashes: hashes, group: group, turn: turn) }
-        else { histories.append(History(hashes: hashes, group: group, turn: turn)) }
+        let index = matched ?? histories.count
+        if let i = matched {
+            let previous = histories[i]
+            historyChains[previous.chain]?.removeAll { $0 == i }
+            if historyChains[previous.chain]?.isEmpty == true { historyChains.removeValue(forKey: previous.chain) }
+            if let user = previous.lastUser {
+                historiesByUser[user]?.removeAll { $0 == i }
+                if historiesByUser[user]?.isEmpty == true { historiesByUser.removeValue(forKey: user) }
+            }
+        }
+        let history = History(hashes: hashes, group: group, turn: turn, requestID: event.id, fields: fields, lastUser: lastUser, chain: chain)
+        if let i = matched { histories[i] = history } else { histories.append(history) }
+        historyChains[chain, default: []].append(index)
+        if let lastUser { historiesByUser[lastUser, default: []].append(index) }
+    }
+    private static func elapsed(_ start: String, _ end: String) -> Double? {
+        let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm:ss,SSS"
+        guard let a = format.date(from: start), let b = format.date(from: end) else { return nil }
+        return b.timeIntervalSince(a)
     }
     mutating func finish() {
         warnings = Array(Set(warnings)).sorted()

@@ -1,0 +1,240 @@
+import SwiftUI
+import AppKit
+#if SWIFT_PACKAGE
+import InspectorCore
+#endif
+
+@MainActor @Observable final class Workspace {
+    var snapshot: LogSnapshot?
+    var turnID: String?
+    var eventID: String?
+    var relatedNavigation = 0
+    var detail: EventDetail?
+    var loading = false
+    var detailLoading = false
+    var error: String?
+    var detailError: String?
+    var inspector = true
+    var showContext = UserDefaults.standard.bool(forKey: "showContext") { didSet { savePreferences() } }
+    var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "System" { didSet { savePreferences() } }
+    var mode = UserDefaults.standard.string(forKey: "mode") ?? "Readable" { didSet { savePreferences() } }
+    var filter = EventFilter(rawValue: UserDefaults.standard.string(forKey: "filter") ?? "") ?? .all { didSet { following = false; savePreferences() } }
+    var monitoring = UserDefaults.standard.object(forKey: "monitoring") as? Bool ?? true { didSet { savePreferences() } }
+    var following = false
+    var newEvents = 0
+    var monitorStatus = ""
+    var recoveryNotice: String?
+    var rotatedSources: [URL] = []
+    var pendingReplacement: LogSnapshot?
+    var structuredStates: [String: StructuredViewState] = [:]
+    var visibleCharacters = 80000
+    var loadSeconds: Double = 0
+    var query = ""
+    var searchPresented = false
+    var searchResults: SearchResults?
+    var searching = false
+    var searchError: String?
+    var searchGeneration: String?
+    var searchSize: UInt64?
+    var timelinePage = 0
+    let pageSize = 200
+    private var task: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
+    private var monitorTask: Task<Void, Never>?
+    private var searchTask: Task<Void, Never>?
+    private var session: LogSession?
+    private var remembered: [String: String] = [:]
+    private var restored = false
+    var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
+    var event: InspectorEvent? { turn?.events.first { $0.id == eventID } }
+    var visibleEvents: [InspectorEvent] { turn?.events.filter { (showContext || $0.kind != .context) && filter.includes($0) } ?? [] }
+    var pageCount: Int { max(1, (visibleEvents.count + pageSize - 1) / pageSize) }
+    var visibleCycles: [TimelineCycle] {
+        let ids = Set(visibleEvents.dropFirst(timelinePage * pageSize).prefix(pageSize).map(\.id))
+        return turn?.timelineCycles(showContext: showContext).compactMap { c in
+            var c = c; c.events = c.events.filter { ids.contains($0.id) }; return c.events.isEmpty ? nil : c
+        } ?? []
+    }
+    var text: String {
+        guard let detail else { return "" }
+        if mode == "Source" { return detail.raw }
+        if mode == "Structured" { return detail.structured }
+        return detail.readable
+    }
+    func savePreferences() {
+        let defaults = UserDefaults.standard
+        defaults.set(appearance, forKey: "appearance"); defaults.set(mode, forKey: "mode")
+        defaults.set(showContext, forKey: "showContext"); defaults.set(filter.rawValue, forKey: "filter")
+        defaults.set(monitoring, forKey: "monitoring")
+    }
+    func restore() {
+        guard !restored else { return }; restored = true
+        if let path = UserDefaults.standard.string(forKey: "lastSource"), FileManager.default.fileExists(atPath: path) { load(URL(fileURLWithPath: path), restoring: true) }
+    }
+    func open() {
+        let panel = NSOpenPanel(); panel.title = "Open an oMLX log"
+        panel.message = "The source is read-only. Monitoring reads new records while this app is open."
+        panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.directoryURL = snapshot?.url.deletingLastPathComponent() ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".omlx/logs")
+        if panel.runModal() == .OK, let url = panel.url { load(url) }
+    }
+    func load(_ url: URL, restoring: Bool = false) {
+        task?.cancel(); monitorTask?.cancel(); detailTask?.cancel(); searchTask?.cancel()
+        searching = false; loading = true; error = nil; following = false; pendingReplacement = nil
+        recoveryNotice = nil; monitorStatus = "Indexing…"; newEvents = 0
+        let newSession = LogSession(url: url); session = newSession
+        task = Task {
+            let start = Date()
+            do {
+                guard let update = try await newSession.refresh(), !Task.isCancelled else { return }
+                snapshot = update.snapshot; remembered = [:]; structuredStates = [:]; detail = nil; eventID = nil
+                searchResults = nil; timelinePage = 0
+                if restoring,
+                   UserDefaults.standard.string(forKey: "selectedInode") == String(update.snapshot.inode),
+                   let saved = UserDefaults.standard.string(forKey: "selectedEvent"),
+                   let turn = update.snapshot.turns.first(where: { $0.events.contains(where: { $0.id == saved && $0.evidence.source.digest == UserDefaults.standard.string(forKey: "selectedDigest") }) }) {
+                    remembered[turn.id] = saved; turnID = turn.id
+                } else { turnID = update.snapshot.turns.first(where: { $0.requests > 1 })?.id ?? update.snapshot.turns.first?.id }
+                loadSeconds = Date().timeIntervalSince(start); loading = false; selectTurn()
+                UserDefaults.standard.set(url.path, forKey: "lastSource")
+                monitorStatus = "Up to date"
+                startMonitoring(newSession)
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription; loading = false; monitorStatus = "Indexing stopped"
+            }
+        }
+    }
+    func cancel() { task?.cancel(); loading = false }
+    private func startMonitoring(_ current: LogSession) {
+        monitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self else { return }
+                guard self.monitoring else { continue }
+                do {
+                    let update = try await current.refresh()
+                    guard !Task.isCancelled else { return }
+                    self.monitorStatus = "Up to date"
+                    if let update { self.apply(update) }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    self.monitorStatus = "Waiting for source · " + error.localizedDescription
+                    if error.localizedDescription.contains("64 MiB") { self.monitoring = false }
+                }
+            }
+        }
+    }
+    private func apply(_ update: IndexUpdate) {
+        if pendingReplacement != nil { pendingReplacement = update.snapshot; return }
+        if update.reset {
+            recoveryNotice = update.recovery
+            if let old = snapshot {
+                let directory = old.url.deletingLastPathComponent()
+                if let files = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil),
+                   let rotated = files.first(where: { candidate in
+                       guard candidate != old.url, let attrs = try? FileManager.default.attributesOfItem(atPath: candidate.path) else { return false }
+                       return (attrs[.systemFileNumber] as? NSNumber)?.uint64Value == old.inode
+                   }) {
+                    var archived = old; archived.url = rotated; snapshot = archived
+                    if !rotatedSources.contains(rotated) { rotatedSources.append(rotated) }
+                }
+            }
+            if !following { pendingReplacement = update.snapshot; return }
+            adopt(update.snapshot); followLatest(); return
+        }
+        let oldEvent = event
+        let oldCount = snapshot?.turns.reduce(0, { $0 + $1.events.count }) ?? 0
+        snapshot = update.snapshot
+        newEvents += max(0, update.snapshot.turns.reduce(0, { $0 + $1.events.count }) - oldCount)
+        if following { followLatest() }
+        else if event == nil, let turn { eventID = turn.events.last?.id; selectEvent() }
+        else if event?.evidence != oldEvent?.evidence || event?.metrics != oldEvent?.metrics || event?.linkedEvent != oldEvent?.linkedEvent { selectEvent() }
+    }
+    private func adopt(_ next: LogSnapshot) {
+        snapshot = next; pendingReplacement = nil; remembered = [:]; structuredStates = [:]
+        searchTask?.cancel(); searching = false; searchResults = nil; detail = nil
+        turnID = next.turns.last?.id; eventID = nil; timelinePage = 0; selectTurn()
+    }
+    func openCurrentGeneration() {
+        guard let next = pendingReplacement else { return }
+        adopt(next); recoveryNotice = nil
+    }
+    func followLatest() {
+        if pendingReplacement != nil { openCurrentGeneration() }
+        following = true; filter = .all; following = true; newEvents = 0
+        guard let latest = snapshot?.turns.flatMap({ t in t.events.map { (t.id, $0) } }).max(by: { a, b in
+            if a.1.evidence.source.offset == b.1.evidence.source.offset { return a.1.id < b.1.id }
+            return a.1.evidence.source.offset < b.1.evidence.source.offset
+        }) else { return }
+        remembered[latest.0] = latest.1.id; turnID = latest.0; eventID = latest.1.id
+        revealPage(); relatedNavigation += 1; selectEvent()
+    }
+    func selectTurn() {
+        guard let turn else { eventID = nil; return }
+        eventID = remembered[turn.id] ?? visibleEvents.first?.id ?? turn.events.first?.id
+        revealPage(); selectEvent()
+    }
+    func clickEvent(_ event: InspectorEvent) { following = false; eventID = event.id }
+    func revealPage() {
+        if let index = visibleEvents.firstIndex(where: { $0.id == eventID }) { timelinePage = index / pageSize }
+        else { timelinePage = 0 }
+    }
+    func selectEvent() {
+        detailTask?.cancel(); detail = nil; detailError = nil; visibleCharacters = 80000
+        guard let event, let snapshot else { detailLoading = false; return }
+        if let turnID { remembered[turnID] = event.id }
+        let defaults = UserDefaults.standard
+        defaults.set(event.id, forKey: "selectedEvent"); defaults.set(String(snapshot.inode), forKey: "selectedInode")
+        defaults.set(event.evidence.source.digest, forKey: "selectedDigest")
+        detailLoading = true
+        detailTask = Task {
+            do {
+                let worker = Task.detached(priority: .userInitiated) { try LogReader.detail(event, snapshot: snapshot) }
+                let value = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard !Task.isCancelled else { return }
+                if structuredStates[event.id] == nil { structuredStates[event.id] = StructuredViewState() }
+                detail = value; detailLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                detailError = error.localizedDescription; detailLoading = false
+            }
+        }
+    }
+    func related() {
+        guard let id = event?.linkedEvent, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
+        following = false; filter = .all; remembered[t.id] = id; turnID = t.id; eventID = id
+        revealPage(); relatedNavigation += 1; selectEvent()
+    }
+    func previousRequest() {
+        guard let id = event?.metrics?.previousRequest, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
+        following = false; filter = .all; remembered[t.id] = id; turnID = t.id; eventID = id
+        revealPage(); relatedNavigation += 1; selectEvent()
+    }
+    func runSearch() {
+        searchTask?.cancel(); searchResults = nil; searchError = nil
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let snapshot, !text.isEmpty else { searching = false; return }
+        searching = true; following = false; searchGeneration = snapshot.generation; searchSize = snapshot.size
+        searchTask = Task {
+            do {
+                try await Task.sleep(for: .milliseconds(300))
+                let worker = Task.detached(priority: .userInitiated) { try LogReader.search(text, snapshot: snapshot) }
+                let results = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard !Task.isCancelled else { return }
+                searchResults = results; searching = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                searchError = error.localizedDescription; searching = false
+            }
+        }
+    }
+    func navigate(_ hit: SearchHit) {
+        guard searchGeneration == snapshot?.generation else { searchError = "The source changed. Search again before opening a result."; return }
+        following = false; filter = .all
+        if hit.event.kind == .context { showContext = true }
+        remembered[hit.turnID] = hit.event.id; turnID = hit.turnID; eventID = hit.event.id
+        revealPage(); relatedNavigation += 1; searchPresented = false; selectEvent()
+    }
+    func copy() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+}

@@ -31,6 +31,8 @@ public struct InspectorEvent: Identifiable, Sendable {
     public var linkedEvent: String? = nil
     public var requestID: String? = nil
     public var continuation: RequestContinuation? = nil
+    public var metrics: RequestMetrics? = nil
+    public var isIssue: Bool { kind == .diagnostic || (kind == .result && summary.hasPrefix("Reported error")) }
 }
 public struct InspectorTurn: Identifiable, Sendable {
     public var id: String
@@ -49,6 +51,8 @@ public struct LogSnapshot: Sendable {
     public var turns: [InspectorTurn]
     public var recordCount: Int
     public var warnings: [String]
+    public var generation: String = ""
+    public var hasPartialRecord = false
     public var requestCount: Int { turns.reduce(0) { $0 + $1.requests } }
     public var callCount: Int { turns.reduce(0) { $0 + $1.calls } }
 }
@@ -99,6 +103,31 @@ public extension InspectorTurn {
             var visible = cycle
             visible.events = cycle.events.filter { showContext || $0.kind != .context }
             return visible.events.isEmpty ? nil : visible
+        }
+    }
+}
+
+public struct RequestMetrics: Sendable, Equatable {
+    public var previousRequest: String?
+    public var changedFields: [String] = []
+    public var comparisonInferred = false
+    public var possibleReset = false
+    public var promptTokens: Int?
+    public var generatedTokens: Int?
+    public var schedulerStart: String?
+    public var elapsedSeconds: Double?
+}
+
+public enum EventFilter: String, Sendable, CaseIterable {
+    case all = "All events", requests = "Requests", tools = "Tools & results", output = "Model output", issues = "Errors & warnings", messages = "Messages"
+    public func includes(_ event: InspectorEvent) -> Bool {
+        switch self {
+        case .all: true
+        case .requests: event.kind == .request
+        case .tools: event.kind == .call || event.kind == .result
+        case .output: event.kind == .output
+        case .issues: event.isIssue
+        case .messages: event.kind == .user || event.kind == .context
         }
     }
 }
