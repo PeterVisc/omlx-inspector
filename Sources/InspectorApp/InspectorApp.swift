@@ -151,8 +151,8 @@ struct InspectorWindow: View {
                     } else {
                         let metrics = turn.metrics
                         ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 24) { turnMetrics(metrics) }
-                            VStack(alignment: .leading, spacing: 8) { turnMetrics(metrics) }
+                            HStack(spacing: 24) { turnMetrics(metrics, inferenceCount: turn.requests) }
+                            VStack(alignment: .leading, spacing: 8) { turnMetrics(metrics, inferenceCount: turn.requests) }
                         }
                     }
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
@@ -252,7 +252,7 @@ struct InspectorWindow: View {
             }
         }.background(Color(nsColor: .textBackgroundColor))
     }
-    @ViewBuilder private func turnMetrics(_ metrics: TurnMetrics) -> some View {
+    @ViewBuilder private func turnMetrics(_ metrics: TurnMetrics, inferenceCount: Int) -> some View {
         Label {
             HStack(spacing: 6) {
                 Text(metrics.contextLabel).foregroundStyle(.secondary)
@@ -267,6 +267,14 @@ struct InspectorWindow: View {
             }
         } icon: { Image(systemName: "clock").foregroundStyle(.secondary) }
         .font(.system(size: 12)).monospacedDigit().fixedSize().help(metrics.durationHelp)
+        Label {
+            HStack(spacing: 6) {
+                Text("Inferences").foregroundStyle(.secondary)
+                Text(inferenceCount.formatted()).fontWeight(.semibold)
+            }
+        } icon: { Image(systemName: "cpu").foregroundStyle(.secondary) }
+        .font(.system(size: 12)).monospacedDigit().fixedSize()
+        .help("Total inference requests observed in this turn, across all timeline pages and filters.")
     }
 
     private var inspector: some View {

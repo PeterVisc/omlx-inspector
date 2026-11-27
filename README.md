@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.5** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.6** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -16,7 +16,7 @@ Open an existing log with **⌘O**. The picker initially points to `~/.omlx/logs
 
 ## Turn header
 
-The header shows **Peak context** (the largest reported prompt-token count across the entire turn) and **Turn duration** (wall time from the first observed incoming request to the last associated terminal completion, including the intervals between inferences). Hover either metric for its evidence boundaries. Peak context includes input history and tools, excludes newly generated tokens, and is not the configured context limit. If some counts are missing, the label becomes **Peak observed context**. Without an established terminal completion, timing is labeled **Observed span** to the latest evidence; it is not a running clock or a claim that the turn finished. These totals are independent of event filters and timeline pages.
+The header shows **Peak context** (the largest reported prompt-token count across the entire turn) and **Turn duration** (wall time from the first observed incoming request to the last associated terminal completion, including the intervals between inferences). Hover either metric for its evidence boundaries. Peak context includes input history and tools, excludes newly generated tokens, and is not the configured context limit. If some counts are missing, the label becomes **Peak observed context**. Without an established terminal completion, timing is labeled **Observed span** to the latest evidence; it is not a running clock or a claim that the turn finished. The row ends with **Inferences**, the total observed inference requests in the turn. These totals are independent of event filters and timeline pages.
 
 Selected timeline cards use a deeper blue fill and fine blue outline in both appearances. Their dimensions and stationary selection behavior remain unchanged.
 

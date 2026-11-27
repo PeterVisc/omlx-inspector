@@ -1,3 +1,13 @@
+# Turn inference count — November 21, 2026
+
+Version **0.2.6 (13)** built, installed, signature-verified, and left running.
+
+- Added **Inferences** after Peak context and Turn duration using the existing compact metric style and full-turn request count. It is independent of timeline filters, pages, and the Clear Display boundary. Existing narrow-layout fallback includes the new metric.
+- Native visual and accessibility verification on the actual code-review turn: **Peak context 179,590 tokens · Turn duration 28m 30.8s · Inferences 42**, with Request 42 retained on page two and monitoring active.
+- App build and diff checks passed. No new tests or core-suite rerun for this presentation-only change; request counting and evidence reconstruction are unchanged.
+
+---
+
 # Cancellation recovery and long turns — November 21, 2026
 
 Version **0.2.5 (12)** built, installed, signature-verified, and launched.
