@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.2** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.3** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -37,6 +37,14 @@ The waveform toolbar toggle enables **Monitor Log**. Monitoring defaults on, rea
 **Return to Live** (⇧⌘L) selects and follows the newest indexed event. Scrolling, selecting a card or turn, searching, or changing a category pauses following. New activity accumulates behind a visible new-event count while you inspect history. **Pause** stops following without stopping ingestion. Following always starts paused after relaunch.
 
 An unfinished line is marked **Partial record pending**. The last framed record is provisional; additional lines extend its existing event rather than duplicating it. The application does not fabricate record boundaries or missing output.
+
+## Clear Display
+
+**Clear Display** in the toolbar (**⌘K**) hides all currently indexed activity and clears the selection. It enables monitoring and following, with the event category set to All events, so arriving activity is immediately visible. The log and its full evidence index remain untouched. An output that grows, a newly linked result, or completion metadata arriving for an already-started request also appears after clearing.
+
+**Show History** restores the full indexed history immediately and pauses following. Reopening, reindexing, or relaunching also restores history; the cleared boundary is temporary. A new source generation starts a fresh view. While cleared, search covers only the displayed activity. Explicit navigation to a hidden previous request or related event restores history so the requested evidence can be inspected.
+
+Continuation relationships and inference numbering still use the full evidence. Turn-header metrics likewise describe the entire parent turn, even when earlier cards are hidden. Clearing again establishes a fresh boundary.
 
 ## Search and filters
 

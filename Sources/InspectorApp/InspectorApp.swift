@@ -20,6 +20,8 @@ import InspectorCore
                 Button("Reindex Log") { if let url = workspace.snapshot?.url { workspace.load(url) } }.keyboardShortcut("r").disabled(workspace.snapshot == nil || workspace.loading)
             }
             CommandGroup(after: .textEditing) {
+                Button("Clear Display") { workspace.clearDisplay() }.keyboardShortcut("k")
+                    .disabled(workspace.snapshot == nil || workspace.loading || workspace.pendingReplacement != nil)
                 Button("Search Events…") { workspace.searchPresented = true }.keyboardShortcut("f")
                 Button("Return to Live") { workspace.monitoring = true; workspace.followLatest() }.keyboardShortcut("l", modifiers: [.command, .shift])
             }
@@ -56,6 +58,10 @@ struct InspectorWindow: View {
             ToolbarItemGroup(placement: .primaryAction) {
                 if workspace.loading { ProgressView().controlSize(.small); Button("Cancel") { workspace.cancel() } }
                 Button { if let url = workspace.snapshot?.url { workspace.load(url) } } label: { Label("Reindex Log", systemImage: "arrow.clockwise") }.disabled(workspace.snapshot == nil || workspace.loading).help("Rebuild the source index (⌘R)")
+                Button { workspace.clearDisplay() } label: { Label("Clear Display", systemImage: "clear") }
+                    .labelStyle(.titleAndIcon)
+                    .disabled(workspace.snapshot == nil || workspace.loading || workspace.pendingReplacement != nil)
+                    .help("Hide current activity and follow new log activity. The log stays untouched (⌘K).")
                 Button { workspace.searchPresented = true } label: { Label("Search Events", systemImage: "magnifyingglass") }.help("Search complete event content (⌘F)").disabled(workspace.snapshot == nil)
                 Toggle(isOn: $workspace.monitoring) { Label("Monitor Log", systemImage: "waveform") }.toggleStyle(.button).accessibilityLabel("Monitor Log").help("Read appended records while the application is open")
                 Menu {
@@ -72,14 +78,23 @@ struct InspectorWindow: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { status }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let notice = workspace.recoveryNotice {
-                HStack {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-                    Text(notice).font(.caption)
-                    if workspace.pendingReplacement != nil { Text("Your historical view is retained.").font(.caption); Button("Open current log") { workspace.openCurrentGeneration() } }
-                    Spacer()
-                    Button { workspace.recoveryNotice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).disabled(workspace.pendingReplacement != nil)
-                }.padding(10).background(.bar)
+            VStack(spacing: 0) {
+                if workspace.displayBoundary != nil {
+                    HStack {
+                        Label("Showing activity since Clear Display", systemImage: "sparkle").font(.caption)
+                        Spacer()
+                        Button("Show History") { workspace.showHistory() }.controlSize(.small)
+                    }.padding(.horizontal, 16).padding(.vertical, 8).background(.bar)
+                }
+                if let notice = workspace.recoveryNotice {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Text(notice).font(.caption)
+                        if workspace.pendingReplacement != nil { Text("Your historical view is retained.").font(.caption); Button("Open current log") { workspace.openCurrentGeneration() } }
+                        Spacer()
+                        Button { workspace.recoveryNotice = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).disabled(workspace.pendingReplacement != nil)
+                    }.padding(10).background(.bar)
+                }
             }
         }
         .task { workspace.restore() }
@@ -95,12 +110,12 @@ struct InspectorWindow: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("EXECUTIONS").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
                 Text(workspace.snapshot?.url.lastPathComponent ?? "No log open").font(.title3.weight(.semibold)).lineLimit(1)
-                if let s = workspace.snapshot {
+                if let s = workspace.displaySnapshot {
                     Text("\(s.requestCount) requests · \(s.callCount) tool calls").font(.caption).foregroundStyle(.secondary)
                 } else { Text("Explore what your agent did.").font(.caption).foregroundStyle(.secondary) }
             }.padding(18)
             Divider()
-            if let s = workspace.snapshot {
+            if let s = workspace.displaySnapshot {
                 let groups = Dictionary(grouping: s.turns, by: \.group)
                 List(selection: Binding(get: { workspace.turnID }, set: { workspace.following = false; workspace.turnID = $0 })) {
                     ForEach(groups.keys.sorted(), id: \.self) { group in
@@ -217,6 +232,15 @@ struct InspectorWindow: View {
                     .onChange(of: workspace.relatedNavigation) { if let id = workspace.eventID { proxy.scrollTo(id, anchor: workspace.following ? .bottom : nil) } }
                     .onAppear { if let id = workspace.eventID { proxy.scrollTo(id) } }
                 }.id("\(turn.id)-\(workspace.timelinePage)")
+            } else if workspace.displayBoundary != nil {
+                ContentUnavailableView {
+                    Label("Display cleared", systemImage: "sparkle")
+                } description: {
+                    Text(workspace.monitoring ? "Waiting for new log activity. Your log and earlier history are preserved." : "Monitoring is paused. Resume it to see new activity.")
+                } actions: {
+                    if !workspace.monitoring { Button("Resume Monitoring") { workspace.monitoring = true; workspace.followLatest() } }
+                    Button("Show History") { workspace.showHistory() }
+                }
             } else {
                 VStack(spacing: 18) {
                     Image(systemName: "waveform.path").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(.teal)

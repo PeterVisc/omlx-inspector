@@ -5,7 +5,35 @@ import InspectorCore
 #endif
 
 @MainActor @Observable final class Workspace {
-    var snapshot: LogSnapshot?
+    var snapshot: LogSnapshot? { didSet { updateDisplay() } }
+    var displayBoundary: DisplayBoundary? { didSet { updateDisplay() } }
+    private(set) var displaySnapshot: LogSnapshot?
+    private func updateDisplay() {
+        displaySnapshot = snapshot.map { displayBoundary?.applying(to: $0) ?? $0 }
+    }
+    func isDisplayed(_ event: InspectorEvent) -> Bool {
+        guard let snapshot else { return false }
+        return displayBoundary?.includes(event, generation: snapshot.generation) ?? true
+    }
+    func clearDisplay() {
+        guard let snapshot, !loading, pendingReplacement == nil else { return }
+        detailTask?.cancel(); searchTask?.cancel()
+        displayBoundary = DisplayBoundary(snapshot: snapshot)
+        remembered = [:]; turnID = nil; eventID = nil; detail = nil; detailError = nil; detailLoading = false
+        searchPresented = false; searchResults = nil; searching = false; searchError = nil
+        timelinePage = 0; newEvents = 0; completionSource = false
+        monitoring = true; filter = .all; following = true
+    }
+    func showHistory() {
+        displayBoundary = nil; following = false; newEvents = 0
+        searchTask?.cancel(); searching = false; searchResults = nil
+        if turn == nil { turnID = snapshot?.turns.last?.id; selectTurn() }
+    }
+    private func revealHiddenEvent(_ id: String) {
+        if let event = snapshot?.turns.lazy.flatMap(\.events).first(where: { $0.id == id }), !isDisplayed(event) {
+            showHistory()
+        }
+    }
     var turnID: String?
     var eventID: String?
     var relatedNavigation = 0
@@ -48,7 +76,7 @@ import InspectorCore
     private var restored = false
     var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
     var event: InspectorEvent? { turn?.events.first { $0.id == eventID } }
-    var visibleEvents: [InspectorEvent] { turn?.events.filter { (showContext || $0.kind != .context) && filter.includes($0) } ?? [] }
+    var visibleEvents: [InspectorEvent] { turn?.events.filter { isDisplayed($0) && (showContext || $0.kind != .context) && filter.includes($0) } ?? [] }
     var pageCount: Int { max(1, (visibleEvents.count + pageSize - 1) / pageSize) }
     var visibleCycles: [TimelineCycle] {
         let ids = Set(visibleEvents.dropFirst(timelinePage * pageSize).prefix(pageSize).map(\.id))
@@ -88,6 +116,7 @@ import InspectorCore
             let start = Date()
             do {
                 guard let update = try await newSession.refresh(), !Task.isCancelled else { return }
+                displayBoundary = nil
                 snapshot = update.snapshot; remembered = [:]; structuredStates = [:]; detail = nil; eventID = nil
                 searchResults = nil; timelinePage = 0
                 if restoring,
@@ -145,14 +174,15 @@ import InspectorCore
             adopt(update.snapshot); followLatest(); return
         }
         let oldEvent = event
-        let oldCount = snapshot?.turns.reduce(0, { $0 + $1.events.count }) ?? 0
+        let oldCount = displaySnapshot?.turns.reduce(0, { $0 + $1.events.count }) ?? 0
         snapshot = update.snapshot
-        newEvents += max(0, update.snapshot.turns.reduce(0, { $0 + $1.events.count }) - oldCount)
+        newEvents += max(0, (displaySnapshot?.turns.reduce(0, { $0 + $1.events.count }) ?? 0) - oldCount)
         if following { followLatest() }
         else if event == nil, let turn { eventID = turn.events.last?.id; selectEvent() }
         else if event?.evidence != oldEvent?.evidence || event?.metrics != oldEvent?.metrics || event?.completion != oldEvent?.completion || event?.linkedEvent != oldEvent?.linkedEvent { selectEvent() }
     }
     private func adopt(_ next: LogSnapshot) {
+        displayBoundary = nil
         snapshot = next; pendingReplacement = nil; remembered = [:]; structuredStates = [:]
         searchTask?.cancel(); searching = false; searchResults = nil; detail = nil
         turnID = next.turns.last?.id; eventID = nil; timelinePage = 0; selectTurn()
@@ -164,7 +194,7 @@ import InspectorCore
     func followLatest() {
         if pendingReplacement != nil { openCurrentGeneration() }
         following = true; filter = .all; following = true; newEvents = 0
-        guard let latest = snapshot?.turns.flatMap({ t in t.events.map { (t.id, $0) } }).max(by: { a, b in
+        guard let latest = displaySnapshot?.turns.flatMap({ t in t.events.map { (t.id, $0) } }).max(by: { a, b in
             if a.1.evidence.source.offset == b.1.evidence.source.offset { return a.1.id < b.1.id }
             return a.1.evidence.source.offset < b.1.evidence.source.offset
         }) else { return }
@@ -204,18 +234,20 @@ import InspectorCore
     }
     func related() {
         guard let id = event?.linkedEvent, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
+        revealHiddenEvent(id)
         following = false; filter = .all; remembered[t.id] = id; turnID = t.id; eventID = id
         revealPage(); relatedNavigation += 1; selectEvent()
     }
     func previousRequest() {
         guard let id = event?.metrics?.previousRequest, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
+        revealHiddenEvent(id)
         following = false; filter = .all; remembered[t.id] = id; turnID = t.id; eventID = id
         revealPage(); relatedNavigation += 1; selectEvent()
     }
     func runSearch() {
         searchTask?.cancel(); searchResults = nil; searchError = nil
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let snapshot, !text.isEmpty else { searching = false; return }
+        guard let snapshot = displaySnapshot, !text.isEmpty else { searching = false; return }
         searching = true; following = false; searchGeneration = snapshot.generation; searchSize = snapshot.size
         searchTask = Task {
             do {

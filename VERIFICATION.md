@@ -1,3 +1,16 @@
+# Clear Display — November 21, 2026
+
+Version **0.2.3 (10)** built, installed, signature-verified, and launched.
+
+- Added a labeled Clear Display toolbar button and ⌘K. The view clears immediately, including navigator counts and the Inspector; monitoring/following remain active. Show History restores indexed evidence without reloading. No log is deleted or truncated.
+- **58 tests passed, zero failures; one optional multi-gigabyte test skipped** (59 discovered, release suite, both actual log checks enabled). Added coverage for unchanged canonical history, repeated clearing, updated existing evidence/metrics/completions/links, generation changes, and continued raw/structured inspection and scoped search against the native Qwen log.
+- Native UI: cleared the actual 19-request / 28-tool-call log, confirmed the empty waiting state, and restored all history. The existing Source representation was retained.
+- Live UI test used only a project-owned disposable log. Clearing during a pending inference, then appending its output and completion, displayed the updated request and generated output with Tool calls while the old user-message card stayed hidden. Clearing again, then appending a tool-result continuation, displayed four relevant cards with original Inference 1/2 grouping and the dynamic continuation description. Full-turn header metrics remained intact.
+- Show History restored all seven fixture events. Repeated ⌘K cleared them; Return to Live did not resurrect hidden history. Reindex restored all seven events and removed the temporary boundary. The application was returned to the real current log, monitoring enabled, Source selected, with history visible.
+- The cleared boundary exists only for the current source session. It retains compact evidence revisions, not copied request bodies. Explicit navigation to hidden related evidence restores history; source-generation changes reset the boundary. No Hermes/oMLX source, configuration, actual logs, or existing utilities were modified.
+
+---
+
 # Turn header and selection — November 21, 2026
 
 Version **0.2.2 (9)** built without compiler warnings, installed, signature-verified, and launched.

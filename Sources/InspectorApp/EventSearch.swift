@@ -17,7 +17,7 @@ struct EventSearch: View {
                 .textFieldStyle(.roundedBorder).focused($focused).onSubmit { workspace.runSearch() }
                 .onChange(of: workspace.query) { workspace.runSearch() }
             HStack {
-                Text("Searches complete event content across all turns and categories.").font(.caption).foregroundStyle(.secondary)
+                Text(workspace.displayBoundary == nil ? "Searches complete event content across all turns and categories." : "Searches activity since Clear Display. Show History restores earlier search results.").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 if workspace.searching { ProgressView().controlSize(.small) }
                 Button("Search again") { workspace.runSearch() }.controlSize(.small).disabled(workspace.query.isEmpty)
