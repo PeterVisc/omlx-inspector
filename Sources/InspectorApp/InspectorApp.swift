@@ -1,0 +1,329 @@
+import SwiftUI
+import AppKit
+#if SWIFT_PACKAGE
+import InspectorCore
+#endif
+
+@MainActor @Observable final class Workspace {
+    var snapshot: LogSnapshot?
+    var turnID: String?
+    var eventID: String?
+    var detail: EventDetail?
+    var loading = false
+    var detailLoading = false
+    var error: String?
+    var detailError: String?
+    var inspector = true
+    var showContext = false
+    var appearance = "System"
+    var mode = "Readable"
+    var expandedEvents: Set<String> = []
+    var visibleCharacters = 80000
+    var loadSeconds: Double = 0
+    private var task: Task<Void, Never>?
+    private var detailTask: Task<Void, Never>?
+    private var remembered: [String: String] = [:]
+    var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
+    var event: InspectorEvent? { turn?.events.first { $0.id == eventID } }
+    var visibleEvents: [InspectorEvent] { turn?.events.filter { showContext || $0.kind != .context } ?? [] }
+    var text: String {
+        guard let detail else { return "" }
+        if mode == "Source" { return detail.raw }
+        if mode == "Structured" { return detail.structured }
+        if event?.kind == .request {
+            return "\(event?.summary ?? "")\n\n\(event?.note ?? "")\n\nSelect Structured to inspect the complete request, including messages, system instructions, tool definitions, and parameters. Select Source for the exact original log record."
+        }
+        return detail.readable
+    }
+    func open() {
+        let panel = NSOpenPanel(); panel.title = "Open an oMLX log"; panel.message = "Read a snapshot of an existing log. The source file will not be changed."
+        panel.canChooseDirectories = false; panel.allowsMultipleSelection = false
+        panel.directoryURL = snapshot?.url.deletingLastPathComponent() ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(".omlx/logs")
+        if panel.runModal() == .OK, let url = panel.url { load(url) }
+    }
+    func load(_ url: URL) {
+        task?.cancel(); detailTask?.cancel(); loading = true; error = nil
+        task = Task {
+            let start = Date()
+            let worker = Task.detached(priority: .userInitiated) { try LogReader.load(url) }
+            do {
+                let result = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+                guard !Task.isCancelled else { return }
+                snapshot = result; remembered = [:]; detail = nil; eventID = nil
+                turnID = result.turns.first(where: { $0.requests > 1 })?.id ?? result.turns.first?.id
+                loadSeconds = Date().timeIntervalSince(start); loading = false; selectTurn()
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription; loading = false
+            }
+        }
+    }
+    func cancel() { task?.cancel(); loading = false }
+    func selectTurn() {
+        guard let turn else { eventID = nil; return }
+        eventID = remembered[turn.id] ?? visibleEvents.first?.id
+        selectEvent()
+    }
+    func selectEvent() {
+        detailTask?.cancel(); detail = nil; detailError = nil; visibleCharacters = 80000
+        guard let event, let snapshot else { detailLoading = false; return }
+        if let turnID { remembered[turnID] = event.id }
+        detailLoading = true
+        detailTask = Task {
+            do {
+                let value = try await Task.detached(priority: .userInitiated) { try LogReader.detail(event, snapshot: snapshot) }.value
+                guard !Task.isCancelled else { return }
+                detail = value; detailLoading = false
+            } catch {
+                guard !Task.isCancelled else { return }
+                detailError = error.localizedDescription; detailLoading = false
+            }
+        }
+    }
+    func related() {
+        guard let id = event?.linkedEvent, let t = snapshot?.turns.first(where: { $0.events.contains { $0.id == id } }) else { return }
+        remembered[t.id] = id; turnID = t.id; eventID = id; selectEvent()
+    }
+    func copy() { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string) }
+}
+
+@main struct InspectorApp: App {
+    @State private var workspace = Workspace()
+    var body: some Scene {
+        WindowGroup("oMLX Inspector") {
+            InspectorWindow(workspace: workspace)
+                .frame(minWidth: 940, minHeight: 620)
+                .preferredColorScheme(workspace.appearance == "Dark" ? .dark : workspace.appearance == "Light" ? .light : nil)
+                .onOpenURL { workspace.load($0) }
+        }
+        .defaultSize(width: 1360, height: 850)
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Open Log…") { workspace.open() }.keyboardShortcut("o")
+                Button("Reopen Snapshot") { if let url = workspace.snapshot?.url { workspace.load(url) } }.keyboardShortcut("r").disabled(workspace.snapshot == nil || workspace.loading)
+            }
+            CommandGroup(after: .sidebar) {
+                Toggle("Show Inspector", isOn: $workspace.inspector).keyboardShortcut("i", modifiers: [.command, .option])
+            }
+        }
+    }
+}
+
+struct InspectorWindow: View {
+    @Bindable var workspace: Workspace
+    var body: some View {
+        NavigationSplitView {
+            sidebar.navigationSplitViewColumnWidth(min: 210, ideal: 250, max: 330)
+        } detail: {
+            HSplitView {
+                timeline.frame(minWidth: 370, idealWidth: 620, maxWidth: .infinity)
+                if workspace.inspector { inspector.frame(minWidth: 320, idealWidth: 440, maxWidth: .infinity) }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigation) {
+                Button { workspace.open() } label: { Label("Open Log", systemImage: "folder") }.help("Open a read-only log snapshot (⌘O)")
+            }
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 7) {
+                    Image(systemName: "waveform.path").foregroundStyle(.teal)
+                    Text("oMLX Inspector").fontWeight(.semibold)
+                    Text("PHASE 1").font(.system(size: 9, weight: .bold, design: .rounded)).padding(.horizontal, 5).padding(.vertical, 3).background(.quaternary, in: Capsule())
+                }
+            }
+            ToolbarItemGroup(placement: .primaryAction) {
+                if workspace.loading { ProgressView().controlSize(.small); Button("Cancel") { workspace.cancel() } }
+                Button { if let url = workspace.snapshot?.url { workspace.load(url) } } label: { Label("Reopen Snapshot", systemImage: "arrow.clockwise") }.disabled(workspace.snapshot == nil || workspace.loading).help("Reopen to include newly appended records")
+                Menu {
+                    Picker("Appearance", selection: $workspace.appearance) { ForEach(["System", "Light", "Dark"], id: \.self) { Text($0) } }
+                    Toggle("Show carried assistant context", isOn: $workspace.showContext)
+                } label: { Label("View Options", systemImage: "slider.horizontal.3") }
+                Button { workspace.inspector.toggle() } label: { Label("Toggle Inspector", systemImage: "sidebar.right") }.help("Show or hide details (⌥⌘I)")
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { status }
+        .alert("Unable to open log", isPresented: Binding(get: { workspace.error != nil }, set: { if !$0 { workspace.error = nil } })) { Button("OK") { workspace.error = nil } } message: { Text(workspace.error ?? "") }
+        .onChange(of: workspace.turnID) { workspace.selectTurn() }
+        .onChange(of: workspace.eventID) { workspace.selectEvent() }
+        .onChange(of: workspace.showContext) { if !workspace.visibleEvents.contains(where: { $0.id == workspace.eventID }) { workspace.eventID = workspace.visibleEvents.first?.id } }
+    }
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("EXECUTIONS").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
+                Text(workspace.snapshot?.url.lastPathComponent ?? "No log open").font(.title3.weight(.semibold)).lineLimit(1)
+                if let s = workspace.snapshot {
+                    Text("\(s.requestCount) requests · \(s.callCount) tool calls").font(.caption).foregroundStyle(.secondary)
+                } else { Text("Explore what your agent did.").font(.caption).foregroundStyle(.secondary) }
+            }.padding(18)
+            Divider()
+            if let s = workspace.snapshot {
+                List(selection: $workspace.turnID) {
+                    ForEach(Array(Set(s.turns.map(\.group))).sorted(), id: \.self) { group in
+                        Section(group == 0 ? "Diagnostics" : "Conversation \(group) · inferred") {
+                            ForEach(s.turns.filter { $0.group == group }) { turn in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(turn.title).font(.system(size: 12, weight: .medium)).lineLimit(3)
+                                    HStack(spacing: 9) {
+                                        Label("\(turn.requests)", systemImage: "cpu")
+                                        Label("\(turn.calls)", systemImage: "wrench.and.screwdriver")
+                                        Spacer(minLength: 0)
+                                        Text(String(turn.observed.dropFirst(11).prefix(5)))
+                                    }.font(.system(size: 10)).foregroundStyle(.secondary)
+                                }.padding(.vertical, 5).tag(turn.id)
+                            }
+                        }
+                    }
+                }.listStyle(.sidebar)
+            } else { Spacer() }
+        }
+    }
+    private var timeline: some View {
+        VStack(spacing: 0) {
+            if let turn = workspace.turn {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text("EXECUTION").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
+                        Spacer()
+                        Text("\(turn.requests) requests   ·   \(turn.calls) calls").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Text(turn.title).font(.system(size: 21, weight: .semibold)).lineLimit(3).textSelection(.enabled)
+                    HStack(spacing: 5) {
+                        Image(systemName: "link")
+                        Text(turn.group == 0 ? "Unattributed source diagnostics" : "History grouping inferred · times show when evidence was logged")
+                    }.font(.system(size: 10)).foregroundStyle(.secondary)
+                }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+                ScrollViewReader { proxy in
+                    List(selection: $workspace.eventID) {
+                        ForEach(workspace.visibleEvents) { event in
+                            EventRow(event: event, selected: workspace.eventID == event.id, expanded: Binding(get: { workspace.expandedEvents.contains(event.id) }, set: { if $0 { workspace.expandedEvents.insert(event.id) } else { workspace.expandedEvents.remove(event.id) } }))
+                                .tag(event.id).id(event.id).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+                        }
+                    }.listStyle(.plain)
+                        .onChange(of: workspace.eventID) { if let id = workspace.eventID { proxy.scrollTo(id) } }
+                        .onAppear { if let id = workspace.eventID { proxy.scrollTo(id) } }
+                }.id(turn.id)
+            } else {
+                VStack(spacing: 18) {
+                    Image(systemName: "waveform.path").font(.system(size: 52, weight: .ultraLight)).foregroundStyle(.teal)
+                    Text("Follow the evidence.").font(.system(size: 28, weight: .semibold))
+                    Text("Turn verbose inference logs into a readable execution history.\nInspect requests, model output, and tool interactions.")
+                        .multilineTextAlignment(.center).foregroundStyle(.secondary).lineSpacing(4)
+                    Button("Open an oMLX Log…") { workspace.open() }.buttonStyle(.borderedProminent).controlSize(.large).tint(.teal)
+                    Text("LOCAL  ·  READ-ONLY  ·  SNAPSHOT").font(.system(size: 10, weight: .medium)).tracking(1.2).foregroundStyle(.tertiary)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }.background(Color(nsColor: .textBackgroundColor))
+    }
+    private var inspector: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let e = workspace.event {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("INSPECTOR").font(.system(size: 10, weight: .bold)).tracking(1.5).foregroundStyle(.secondary)
+                        Spacer()
+                        Button { workspace.copy() } label: { Label("Copy", systemImage: "doc.on.doc") }.controlSize(.small).disabled(workspace.detail == nil).help("Copy the complete selected representation, including text not yet displayed")
+                    }
+                    Label(e.title, systemImage: e.kind.symbol).font(.title3.weight(.semibold)).textSelection(.enabled)
+                    Text(e.note).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    if let id = e.toolID ?? e.requestID { Text(id).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).foregroundStyle(.secondary) }
+                    HStack {
+                        Text("Lines \(e.evidence.source.line)–\(e.evidence.source.endLine)")
+                        Spacer()
+                        if e.linkedEvent != nil { Button(e.kind == .call ? "View result →" : "View call →") { workspace.related() }.buttonStyle(.link) }
+                    }.font(.caption)
+                    Picker("Representation", selection: $workspace.mode) {
+                        Text("Readable").tag("Readable"); Text("Structured").tag("Structured"); Text("Source").tag("Source")
+                    }.pickerStyle(.segmented).labelsHidden()
+                }.padding(18)
+                Divider()
+                if workspace.detailLoading { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
+                else if let error = workspace.detailError {
+                    ContentUnavailableView("Source unavailable", systemImage: "exclamationmark.triangle", description: Text(error))
+                } else {
+                    NativeText(text: String(workspace.text.prefix(workspace.visibleCharacters)), identity: "\(e.id)-\(workspace.mode)")
+                    if workspace.text.count > workspace.visibleCharacters {
+                        HStack {
+                            Text("Showing \(workspace.visibleCharacters.formatted()) of \(workspace.text.count.formatted()) characters").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Load more") { workspace.visibleCharacters += 80000 }.controlSize(.small)
+                        }.padding(10)
+                    }
+                }
+            } else {
+                ContentUnavailableView("Inspect an event", systemImage: "cursorarrow.click", description: Text("Select a request, output, or tool event to see the evidence behind it."))
+            }
+        }.background(Color(nsColor: .windowBackgroundColor))
+    }
+    private var status: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lock.shield").foregroundStyle(.teal)
+            Text("Read-only snapshot").fontWeight(.medium)
+            if let s = workspace.snapshot {
+                Text("· \(ByteCountFormatter.string(fromByteCount: Int64(s.size), countStyle: .file)) · \(s.recordCount.formatted()) records · opened in \(workspace.loadSeconds, specifier: "%.2f")s").foregroundStyle(.secondary)
+                Spacer()
+                if !s.warnings.isEmpty { Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).help(s.warnings.joined(separator: "\n")) }
+                Text(s.url.path).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary).help(s.url.path)
+            } else { Spacer() }
+        }.font(.system(size: 10)).padding(.horizontal, 14).padding(.vertical, 9).background(.bar)
+    }
+}
+
+struct EventRow: View {
+    let event: InspectorEvent
+    let selected: Bool
+    @Binding var expanded: Bool
+    private var color: Color { switch event.kind {
+    case .user: .blue; case .request: .purple; case .output: .teal; case .call: .orange; case .result: .teal; case .context: .gray; case .diagnostic: .orange
+    } }
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: event.kind.symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(selected ? .white : color)
+                .frame(width: 30, height: 30).background(color.opacity(selected ? 0.35 : 0.09), in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(event.title).font(.system(size: 13, weight: .semibold))
+                    Spacer(minLength: 8)
+                    Text(String(event.timestamp.dropFirst(11).prefix(8))).font(.system(size: 10, design: .monospaced)).opacity(0.65)
+                }
+                Text(event.summary.isEmpty ? "No text content" : event.summary).font(.system(size: 11, design: event.kind == .call ? .monospaced : .default)).lineLimit(expanded ? nil : 2).opacity(0.78)
+                if expanded { Text(event.note).font(.caption).opacity(0.7) }
+                HStack(spacing: 6) {
+                    Text(event.kind.rawValue.uppercased()).font(.system(size: 8, weight: .bold)).tracking(0.8).opacity(0.6)
+                    if event.kind == .call { Text(event.linkedEvent == nil ? "· Result not observed" : "· Reported result available").font(.system(size: 9)).opacity(0.7) }
+                    Spacer()
+                    Button { expanded.toggle() } label: { Image(systemName: expanded ? "chevron.up" : "chevron.down") }.buttonStyle(.plain).font(.system(size: 9)).help(expanded ? "Collapse evidence note" : "Expand evidence note").accessibilityLabel(expanded ? "Collapse evidence note" : "Expand evidence note")
+                }
+            }
+        }.padding(12).background(selected ? Color.accentColor.opacity(0.06) : Color.primary.opacity(0.025), in: RoundedRectangle(cornerRadius: 9))
+    }
+}
+
+struct NativeText: NSViewRepresentable {
+    let text: String
+    let identity: String
+    final class Coordinator { var identity = ""; var text = "" }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true; scroll.drawsBackground = true
+        let view = NSTextView(); view.isEditable = false; view.isSelectable = true; view.isRichText = false
+        view.font = .monospacedSystemFont(ofSize: 12, weight: .regular); view.textContainerInset = NSSize(width: 14, height: 16)
+        view.isVerticallyResizable = true; view.isHorizontallyResizable = false; view.autoresizingMask = [.width]
+        view.textContainer?.widthTracksTextView = true; view.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
+        view.minSize = .zero; view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        view.usesFindBar = true; view.isAutomaticLinkDetectionEnabled = false
+        view.setAccessibilityLabel("Event evidence text")
+        scroll.documentView = view
+        return scroll
+    }
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let view = scroll.documentView as? NSTextView else { return }
+        if context.coordinator.text != text || context.coordinator.identity != identity {
+            let reset = context.coordinator.identity != identity
+            view.string = text; view.textColor = .textColor; view.backgroundColor = .textBackgroundColor
+            if reset { view.scrollToBeginningOfDocument(nil) }
+            context.coordinator.text = text; context.coordinator.identity = identity
+        }
+    }
+}
