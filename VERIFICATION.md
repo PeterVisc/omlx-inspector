@@ -1,3 +1,19 @@
+# Shared-history branch grouping — November 21, 2026
+
+Version **0.2.7 (14)** built, installed, signature-verified, and left running.
+
+- Preserved compact earlier request checkpoints instead of discarding them when a conversation advances. Unique exact ancestry now supports user-message branches; current head hashes validate that the divergence is a new user message, not rewritten tool/assistant history. Duplicate candidate ancestors remain ambiguous. Reset comparisons continue to use current heads only.
+- The full real log retains **82 inference requests** while displayed tool calls fall from **219 to 158**, removing the duplicated block of 61. The original review still has **42 requests, 61 tool calls, 207 visible events, 179,590 peak context, 28m 30.8s, and final Stop**.
+- The request at line **17289** is now a separate **Background process notification · proc_83ecb8f3fb31** entry within the review's inferred conversation, with **one inference and zero tool calls**. Its request retains 104 messages and adds the review's final assistant response plus the notification: **106 total, 2 new, 19 tool definitions**. Structured retains all 61 historical call objects and 61 results; Source remains the original TRACE record.
+- **76 tests passed, zero failures; one optional multi-gigabyte test skipped** (77 discovered, release suite, both native logs enabled, 11.542 seconds). Seven new tests cover sibling notifications, correct ancestor/settings comparisons, partial incremental ingestion and Clear Display, ambiguous longest matches, changed histories and ordinary background text, compact checkpoint storage over 100 requests, compressed tool history, and the actual notification. Existing cancellation recovery, nine-completion Qwen, Gemma, Structured, and 125-inference/499-event tests passed.
+- The first full-log test caught a compressed later request sharing the original opening; an added user-fork safeguard prevents that request from being merged into the original review. The regression verifies unchanged original counts and preserves conservative handling of rewritten evidence.
+- Native UI: confirmed the duplicate sidebar entry is gone, the notification appears under the original conversation, its timeline contains only the notification and inference cards, and Readable displays the ancestor-based summary. Expanded historical assistant fields in Structured; Previous request navigated directly to Request 42 on page two with its original totals and Stop. Returned to the notification request in Readable with monitoring active.
+- Completion metadata for the overlapping notification remains unavailable. This change improves conversation grouping without relaxing incoming-request/scheduler/INFO association rules. Existing layout, event types, raw evidence, live monitoring, and tool-result linking remain intact.
+
+No Hermes/oMLX source, configuration, native logs, or external utilities were changed. Independent review documents remain untouched.
+
+---
+
 # Turn inference count — November 21, 2026
 
 Version **0.2.6 (13)** built, installed, signature-verified, and left running.

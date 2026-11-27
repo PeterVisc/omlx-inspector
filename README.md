@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.6** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.7** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -33,6 +33,14 @@ INFO records lack request UUIDs. Association requires a single isolated incoming
 Any overlap, including a new request after scheduler finish but before the preceding server summary, suppresses completion association for the affected requests. Disagreement and missing evidence remain unavailable. A missing summary can conservatively leave later requests ambiguous until the outstanding lifecycle count drains or a new source generation starts. These constraints may omit valid metadata rather than associate it incorrectly. Server duration retains its logged precision; no extra precision or missing metrics are invented.
 
 Confirmed cancellation can retire an outstanding lifetime so later isolated requests recover normally. This requires a UUID-linked engine generator abort followed by completed scheduler cleanup or orphan-collector cleanup, a previously unambiguous incoming association, and no possible earlier completion summary for that active request. An enqueued abort alone is insufficient. Duplicate or late cleanup cannot consume another request's lifetime. The original cancellation evidence remains in Log diagnostics; no successful completion or finish reason is invented, and requests that actually overlapped remain ambiguous.
+
+## Shared history and background notifications
+
+Exact earlier request histories remain available as compact comparison checkpoints when a conversation branches. A recognized branch reuses the earlier conversation and suppresses its retained tool history in the timeline, while the new user-message turn and inference remain separate. Readable and Previous request use that ancestor as the comparison baseline; Structured and Source still contain every original request field and message.
+
+Reusing an older checkpoint requires unchanged history up to a user-message fork on its descendant branches. Matching opening text or tool-call IDs alone is insufficient. Rewritten/compressed tool history and ambiguous ancestors remain separate; no fuzzy or global tool-ID deduplication is applied. Only active history heads retain full message-fingerprint arrays.
+
+Messages that explicitly identify themselves as Hermes gateway background-process completion notifications receive a concise **Background process notification** label and a matching request description. The original message role and contents are preserved. This identifies the reported notification, not independent proof of tool execution, and does not relax scheduler/completion correlation.
 
 ## Monitoring and historical browsing
 

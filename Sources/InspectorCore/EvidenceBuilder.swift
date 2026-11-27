@@ -2,7 +2,10 @@ import Foundation
 import CryptoKit
 
 struct EvidenceBuilder: Sendable {
-    struct History: Sendable { var hashes: [String]; var group: Int; var turn: Int; var requestID: String; var fields: [String: String]; var lastUser: String?; var chain: String }
+    // Keep compact immutable request checkpoints for branches. Only current heads
+    // retain message hashes for possible-reset comparisons, avoiding a full copy
+    // of every growing message history across a long turn.
+    struct History: Sendable { var headHashes: [String]?; var count: Int; var group: Int; var turn: Int; var requestID: String; var fields: [String: String]; var lastUser: String?; var chain: String; var userPositions: Set<Int>; var children: [Int] = [] }
     var turns: [InspectorTurn] = []
     var histories: [History] = []
     var historyChains: [String: [Int]] = [:]
@@ -125,22 +128,26 @@ struct EvidenceBuilder: Sendable {
             return chain
         }
         let candidates = chains.dropLast().flatMap { historyChains[$0] ?? [] }
-        let bestLength = candidates.map { histories[$0].hashes.count }.max() ?? 0
-        let best = candidates.filter { histories[$0].hashes.count == bestLength }
-        let matched = best.count == 1 ? best.first : nil
+        let bestLength = candidates.map { histories[$0].count }.max() ?? 0
+        let best = candidates.filter { histories[$0].count == bestLength }
+        let seenUsers = messages.indices.filter { messages[$0]["role"] as? String == "user" }
+        let matched = best.count == 1 ? best.first.flatMap { i in
+            histories[i].headHashes != nil || isUserBranch(from: i, hashes: hashes, users: Set(seenUsers)) ? i : nil
+        } : nil
         let group: Int; var turn: Int; let skip: Int
         if let i = matched {
-            group = histories[i].group; turn = histories[i].turn; skip = histories[i].hashes.count
+            group = histories[i].group; turn = histories[i].turn; skip = histories[i].count
         } else {
             group = nextGroup; nextGroup += 1; skip = 0; turn = -1
         }
-        let seenUsers = messages.indices.filter { messages[$0]["role"] as? String == "user" }
         for i in skip..<messages.count {
             let m = messages[i]; let role = m["role"] as? String ?? "unknown"
             let content = LogReader.string(m["content"])
+            let notification = role == "user" ? Self.backgroundNotification(content) : nil
             if role == "system" { continue }
             if role == "user" || turn < 0 {
-                let title = role == "user" ? LogReader.preview(content, limit: 140) : "Carried conversation context"
+                let title = notification.map { "Background process notification · \($0)" }
+                    ?? (role == "user" ? LogReader.preview(content, limit: 140) : "Carried conversation context")
                 turn = turns.count
                 turns.append(InspectorTurn(id: "t\(r.source.offset)-\(i)", title: title.isEmpty ? "User message without text" : title, group: group, observed: r.timestamp, events: []))
             }
@@ -149,7 +156,7 @@ struct EvidenceBuilder: Sendable {
             let ref = Evidence(source: r.source, message: i)
             let eid = "m\(r.source.offset)-\(i)"
             if role == "user" {
-                turns[turn].events.append(InspectorEvent(id: eid, kind: .user, title: historical ? "Earlier user message" : "User message", summary: LogReader.preview(content), timestamp: r.timestamp, note: note, evidence: ref))
+                turns[turn].events.append(InspectorEvent(id: eid, kind: .user, title: notification != nil ? "Background process notification" : (historical ? "Earlier user message" : "User message"), summary: LogReader.preview(content), timestamp: r.timestamp, note: note + (notification != nil ? " The message identifies itself as a Hermes gateway notification, not a human-authored user message." : ""), evidence: ref))
             } else if role == "tool" {
                 let toolID = m["tool_call_id"] as? String
                 let eligible = toolID.flatMap { calls["\(group):\($0)"] } ?? []
@@ -191,7 +198,9 @@ struct EvidenceBuilder: Sendable {
         let addedMessages = Array(messages.dropFirst(skip))
         let resultMessages = addedMessages.filter { $0["role"] as? String == "tool" }
         let reason: String
-        if matched == nil {
+        if let user = addedMessages.last(where: { $0["role"] as? String == "user" }), Self.backgroundNotification(LogReader.string(user["content"])) != nil {
+            reason = "Responding to a background-process notification"
+        } else if matched == nil {
             reason = "Starting this turn"
         } else if addedMessages.contains(where: { $0["role"] as? String == "user" }) {
             reason = "Responding to a new user message"
@@ -216,9 +225,10 @@ struct EvidenceBuilder: Sendable {
         var metrics = RequestMetrics(model: model)
         let possible = matched == nil ? (lastUser.flatMap { historiesByUser[$0] } ?? []).filter {
             let h = histories[$0]
-            return lastUser != nil && h.lastUser == lastUser && h.hashes != hashes &&
-                Set(h.hashes).intersection(hashes).count >= 2 &&
-                (hashes.count < h.hashes.count || fields["system instructions"] != h.fields["system instructions"])
+            guard let headHashes = h.headHashes else { return false }
+            return lastUser != nil && h.lastUser == lastUser && h.chain != chain &&
+                Set(headHashes).intersection(hashes).count >= 2 &&
+                (hashes.count < h.count || fields["system instructions"] != h.fields["system instructions"])
         } : []
         if let prior = matched ?? (possible.count == 1 ? possible.first : nil) {
             let h = histories[prior]
@@ -232,20 +242,44 @@ struct EvidenceBuilder: Sendable {
             completionWindow = CompletionWindow(turn: turn, event: turns[turn].events.count)
         }
         pending.append((turn, turns[turn].events.count)); turns[turn].events.append(event)
-        let index = matched ?? histories.count
+        let index = histories.count
         if let i = matched {
             let previous = histories[i]
-            historyChains[previous.chain]?.removeAll { $0 == i }
-            if historyChains[previous.chain]?.isEmpty == true { historyChains.removeValue(forKey: previous.chain) }
+            histories[i].headHashes = nil
+            histories[i].children.append(index)
             if let user = previous.lastUser {
                 historiesByUser[user]?.removeAll { $0 == i }
                 if historiesByUser[user]?.isEmpty == true { historiesByUser.removeValue(forKey: user) }
             }
         }
-        let history = History(hashes: hashes, group: group, turn: turn, requestID: event.id, fields: fields, lastUser: lastUser, chain: chain)
-        if let i = matched { histories[i] = history } else { histories.append(history) }
+        let history = History(headHashes: hashes, count: hashes.count, group: group, turn: turn, requestID: event.id, fields: fields, lastUser: lastUser, chain: chain, userPositions: Set(seenUsers))
+        histories.append(history)
         historyChains[chain, default: []].append(index)
         if let lastUser { historiesByUser[lastUser, default: []].append(index) }
+    }
+    private func isUserBranch(from ancestor: Int, hashes: [String], users: Set<Int>) -> Bool {
+        // An old opening alone is insufficient: compressed/edited history can
+        // share it too. Require exact shared messages up to a new user-message
+        // fork on every descendant head. Rewritten tool results or assistant
+        // history remain uncertain rather than being attached to the old turn.
+        var remaining = histories[ancestor].children
+        var foundHead = false
+        while let index = remaining.popLast() {
+            let history = histories[index]
+            guard let head = history.headHashes else {
+                remaining.append(contentsOf: history.children)
+                continue
+            }
+            let common = zip(hashes, head).prefix { $0 == $1 }.count
+            guard common < hashes.count, common < head.count,
+                  users.contains(common), history.userPositions.contains(common) else { return false }
+            foundHead = true
+        }
+        return foundHead
+    }
+    private static func backgroundNotification(_ content: String) -> String? {
+        guard content.contains("[INTERNAL NOTIFICATION — generated by the Hermes gateway, not written by a human user.") else { return nil }
+        return LogReader.captures(#"^\[IMPORTANT: Background process ([A-Za-z0-9_-]+) completed"#, content)?.first
     }
     static func elapsed(_ start: String, _ end: String) -> Double? {
         let format = DateFormatter(); format.locale = Locale(identifier: "en_US_POSIX")
