@@ -46,7 +46,7 @@ import InspectorCore
     var showContext = UserDefaults.standard.bool(forKey: "showContext") { didSet { savePreferences() } }
     var appearance = UserDefaults.standard.string(forKey: "appearance") ?? "System" { didSet { savePreferences() } }
     var mode = UserDefaults.standard.string(forKey: "mode") ?? "Readable" { didSet { savePreferences() } }
-    var filter = EventFilter(rawValue: UserDefaults.standard.string(forKey: "filter") ?? "") ?? .all { didSet { following = false; savePreferences() } }
+    private(set) var filter = EventFilter(rawValue: UserDefaults.standard.string(forKey: "filter") ?? "") ?? .all { didSet { savePreferences() } }
     var monitoring = UserDefaults.standard.object(forKey: "monitoring") as? Bool ?? true { didSet { savePreferences() } }
     var following = false
     var newEvents = 0
@@ -131,7 +131,11 @@ import InspectorCore
                 startMonitoring(newSession)
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = error.localizedDescription; loading = false; monitorStatus = "Indexing stopped"
+                var message = error.localizedDescription
+                if case InspectorError.recordTooLarge = error, snapshot != nil {
+                    message += " The previously displayed snapshot remains available."
+                }
+                self.error = message; loading = false; monitorStatus = "Indexing stopped"
             }
         }
     }
@@ -149,8 +153,12 @@ import InspectorCore
                     if let update { self.apply(update) }
                 } catch {
                     guard !Task.isCancelled else { return }
-                    self.monitorStatus = "Waiting for source · " + error.localizedDescription
-                    if error.localizedDescription.contains("64 MiB") { self.monitoring = false }
+                    if case InspectorError.recordTooLarge = error {
+                        self.monitoring = false
+                        self.monitorStatus = error.localizedDescription
+                    } else {
+                        self.monitorStatus = "Waiting for source · " + error.localizedDescription
+                    }
                 }
             }
         }
@@ -191,9 +199,14 @@ import InspectorCore
         guard let next = pendingReplacement else { return }
         adopt(next); recoveryNotice = nil
     }
+    func setFilter(_ category: EventFilter) {
+        following = false
+        filter = category
+        timelinePage = 0
+    }
     func followLatest() {
         if pendingReplacement != nil { openCurrentGeneration() }
-        following = true; filter = .all; following = true; newEvents = 0
+        filter = .all; following = true; newEvents = 0; timelinePage = 0
         guard let latest = displaySnapshot?.turns.flatMap({ t in t.events.map { (t.id, $0) } }).max(by: { a, b in
             if a.1.evidence.source.offset == b.1.evidence.source.offset { return a.1.id < b.1.id }
             return a.1.evidence.source.offset < b.1.evidence.source.offset

@@ -72,7 +72,16 @@ public struct EventDetail: Sendable {
 }
 public enum InspectorError: LocalizedError {
     case invalid(String)
-    public var errorDescription: String? { if case .invalid(let s) = self { s } else { "Unable to read log." } }
+    case recordTooLarge(indexedEvidenceAvailable: Bool)
+    public var errorDescription: String? {
+        switch self {
+        case .invalid(let message): message
+        case .recordTooLarge(let available):
+            available
+                ? "Monitoring paused: a log record exceeds the 64 MiB safety limit. Previously indexed evidence remains available. The source log is unchanged; choose another log to continue."
+                : "This log could not be indexed because a record exceeds the 64 MiB safety limit. No partial index was opened. The source log is unchanged; choose another log."
+        }
+    }
 }
 
 /// Presentation metadata derived from the exact message-prefix comparison, never parsed from diagnostic prose.

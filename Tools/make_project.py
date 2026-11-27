@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Generate the small dependency-free Xcode project deterministically."""
 from pathlib import Path
+from source_files import swift_sources
 root=Path(__file__).resolve().parents[1]
-files=sorted((root/'Sources').rglob('*.swift'))
+files=swift_sources(root)
 def ident(n): return f'{n:024X}'
 objects=[]
 def add(n,s): objects.append(f'{ident(n)} = {{ {s} }};')

@@ -102,7 +102,6 @@ struct InspectorWindow: View {
         .alert("Unable to open log", isPresented: Binding(get: { workspace.error != nil }, set: { if !$0 { workspace.error = nil } })) { Button("OK") { workspace.error = nil } } message: { Text(workspace.error ?? "") }
         .onChange(of: workspace.turnID) { workspace.selectTurn() }
         .onChange(of: workspace.eventID) { workspace.selectEvent() }
-        .onChange(of: workspace.filter) { workspace.timelinePage = 0 }
         .onChange(of: workspace.showContext) { if !workspace.visibleEvents.contains(where: { $0.id == workspace.eventID }) { workspace.eventID = workspace.visibleEvents.first?.id } }
     }
     private var sidebar: some View {
@@ -159,7 +158,7 @@ struct InspectorWindow: View {
                 }.padding(22).frame(maxWidth: .infinity, alignment: .leading)
                 Divider()
                 HStack(spacing: 12) {
-                    Picker("Show", selection: $workspace.filter) { ForEach(EventFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.frame(maxWidth: 210)
+                    Picker("Show", selection: Binding(get: { workspace.filter }, set: { workspace.setFilter($0) })) { ForEach(EventFilter.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.frame(maxWidth: 210)
                     Text("\(workspace.visibleEvents.count) events").font(.caption).foregroundStyle(.secondary)
                     Spacer()
                     if workspace.following {

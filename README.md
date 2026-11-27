@@ -1,6 +1,6 @@
 # oMLX Inspector
 
-A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.3** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
+A native, local, read-only macOS diagnostic application for oMLX inference activity. Version **0.2.4** implements Phase 2 on top of the approved native UX. Hermes, oMLX, and their logs are never modified.
 
 ## Open and navigate
 
@@ -24,6 +24,8 @@ Selected timeline cards use a deeper blue fill and fine blue outline in both app
 
 The right end of each inference header shows the server-reported finish reason: **Tool calls**, **Stop**, **Length limit**, or a readable form of another reported value. The small link symbol denotes an inferred association; its help text explains the evidence. **Finish unavailable** means the record or finish reason is unavailable or cannot be reliably associated. No reason is guessed from generated syntax or a scheduler's `stop`.
 
+Unparseable or unassociated completion summaries now remain available under the existing **Log diagnostics** entry. The Inspector explains why association was refused, and Source preserves the original INFO record with digest verification. The status warning points to these diagnostics; no completion card is inserted into a user-turn inference sequence. This includes orphan, duplicate, overlapping/unresolved, missing-evidence, and disagreeing summaries.
+
 Request cards append the reported prompt-token count. Readable's **Context & Execution** distinguishes observed counts/reason/duration, derived prompt-token change, and inferred request association. A completed inference requesting tools does not prove those tools executed successfully; separate agent-reported calls/results retain that purpose.
 
 INFO records lack request UUIDs. Association requires a single isolated incoming HTTP request through its completion record, an unambiguous scheduler association, an explicitly UUID-linked scheduler finish/output, matching model and prompt/generated token counts, and consistent timing. The server summary must arrive within five seconds of generated output; server duration must fit between scheduler elapsed and incoming-to-summary elapsed, allowing 0.02 seconds for printed rounding. Model-load delay is therefore not mistaken for server inference duration.
@@ -34,7 +36,7 @@ Any overlap, including a new request after scheduler finish but before the prece
 
 The waveform toolbar toggle enables **Monitor Log**. Monitoring defaults on, reads only appended bytes, and runs only while the application is open. Idle checks occur once per second. Monitoring does not imply automatic scrolling.
 
-**Return to Live** (⇧⌘L) selects and follows the newest indexed event. Scrolling, selecting a card or turn, searching, or changing a category pauses following. New activity accumulates behind a visible new-event count while you inspect history. **Pause** stops following without stopping ingestion. Following always starts paused after relaunch.
+**Return to Live** (⇧⌘L) selects and follows the newest indexed event and resets the category to All events. Scrolling, selecting a card or turn, searching, or changing a category pauses following. New activity accumulates behind a visible new-event count while you inspect history. **Pause** stops following without stopping ingestion. Following always starts paused after relaunch.
 
 An unfinished line is marked **Partial record pending**. The last framed record is provisional; additional lines extend its existing event rather than duplicating it. The application does not fabricate record boundaries or missing output.
 
@@ -66,7 +68,7 @@ The file reader streams 64 KiB chunks into an in-memory evidence index. It retai
 
 - No whole-file size limit. The verified mixed synthetic source exceeds 2 GiB. Index memory grows with the number of relevant events and conversation histories, not total source bytes.
 - Restart rebuilds the index; no private log content is cached to disk.
-- A single record has a 64 MiB safety ceiling. Exceeding it stops that update and pauses monitoring with an explicit error; previously indexed evidence remains available.
+- A single record has a 64 MiB safety ceiling. Exceeding it stops that update and pauses monitoring with an explicit error; previously indexed evidence remains available. On initial loading, the error instead explains that no partial index was opened. Neither path skips records or modifies the source log.
 - Very long individual turns use 200-event pages to keep the proven stable card layout responsive. No events are omitted; inference numbering is retained across pages.
 - Incoming request/scheduler association remains inferred when no shared identifier exists. Concurrent ambiguous requests remain unpaired. Tool results are agent-reported evidence, not independent execution telemetry.
 - Context-reset candidates never merge conversations. No token counts are estimated from characters.
@@ -86,7 +88,7 @@ INSPECTOR_TEST_LOG=/Users/petervisc/.omlx/logs/server.log.2026-11-20 \
   DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test -c release
 ```
 
-Output: `build/oMLX Inspector.app`, locally ad-hoc signed and verified. No machine-wide development-tool configuration changes are made. The Xcode project is regenerated with `python3 Tools/make_project.py`; the direct compiler build remains the supported path because this machine's Xcode build launcher has a framework mismatch.
+Output: `build/oMLX Inspector.app`, locally ad-hoc signed and verified. No machine-wide development-tool configuration changes are made. Both app build methods use the recursive Swift source list in `Tools/source_files.py`; nested source folders and paths containing spaces are included. Verify discovery with `python3 Tools/test_source_files.py`. The Xcode project is regenerated with `python3 Tools/make_project.py`; the direct compiler build remains the supported path because this machine's Xcode build launcher has a framework mismatch.
 
 Optional large-file test (creates and deletes its own disposable 2 GiB log):
 

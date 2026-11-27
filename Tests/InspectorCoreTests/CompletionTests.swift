@@ -26,6 +26,43 @@ final class CompletionTests: XCTestCase {
     }
     func requests(_ s: LogSnapshot) -> [InspectorEvent] { s.turns.flatMap(\.events).filter { $0.kind == .request } }
 
+    func testRejectedCompletionsPreserveUnattributedEvidence() throws {
+        let malformed = info().replacingOccurrences(of: "12 tokens", with: "bad tokens")
+        let overlap = request() + execution() + request("b", 1005) + info() + execution("b", 1100) + info("stop", 2015)
+        let cases = [info(), request() + execution() + malformed,
+                     request() + execution() + info().replacingOccurrences(of: "model=test", with: "model=other"), overlap]
+        for text in cases {
+            let snapshot = try LogReader.load(temp(text))
+            let diagnostics = snapshot.turns.filter { $0.group == 0 }.flatMap(\.events)
+            XCTAssertFalse(snapshot.warnings.isEmpty)
+            XCTAssertEqual(diagnostics.count, text.components(separatedBy: "Chat completion:").count - 1)
+            XCTAssertTrue(requests(snapshot).allSatisfy { $0.completion == nil })
+            XCTAssertTrue(snapshot.turns.filter { $0.group != 0 }.flatMap(\.events).allSatisfy { $0.kind != .diagnostic })
+            for event in diagnostics {
+                XCTAssertEqual(event.kind, .diagnostic)
+                XCTAssertNil(event.requestID); XCTAssertNil(event.completion)
+                XCTAssertTrue(event.note.contains("no request association or outcome is inferred"))
+                let detail = try LogReader.detail(event, snapshot: snapshot)
+                XCTAssertTrue(detail.raw.contains("Chat completion:"))
+                XCTAssertEqual(detail.raw, detail.structured)
+            }
+        }
+    }
+    func testRejectedProvisionalCompletionDoesNotDuplicateAndRemainsSearchable() throws {
+        let url = try temp(info()); var index = LogIndex(url: url)
+        let first = try XCTUnwrap(index.refresh()?.snapshot)
+        let event = try XCTUnwrap(first.turns.first?.events.first)
+        try append(line("tick", 2000, "omlx.cache"), url)
+        let next = try XCTUnwrap(index.refresh()?.snapshot)
+        XCTAssertEqual(next.turns.flatMap(\.events).map(\.id), [event.id])
+        XCTAssertEqual(try LogReader.search("finish_reason=tool_calls", snapshot: next).hits.count, 1)
+        XCTAssertTrue(DisplayBoundary(snapshot: first).applying(to: next).turns.isEmpty)
+        XCTAssertEqual(try LogReader.detail(event, snapshot: next).raw, info())
+        let changed = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(of: "model=test", with: "model=else")
+        try Data((changed + line("later", 3000, "omlx.cache")).utf8).write(to: url)
+        XCTAssertThrowsError(try LogReader.detail(event, snapshot: next))
+    }
+
     func testReportedReasonOverridesNeitherSourceNorSchedulerAndAddsNoEvents() throws {
         let s = try LogReader.load(temp(request() + execution() + info()))
         let e = try XCTUnwrap(requests(s).first), c = try XCTUnwrap(e.completion)

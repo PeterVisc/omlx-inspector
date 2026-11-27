@@ -1,3 +1,20 @@
+# Focused robustness fixes — November 21, 2026
+
+Version **0.2.4 (11)** built, installed, signature-verified, and left running on the real current log with monitoring enabled. Existing layout, inference grouping, and controls are unchanged.
+
+- Rejected completion summaries now produce existing diagnostic events in the unattributed Log diagnostics group, a concise status warning, and an Inspector explanation. Their original INFO records remain digest-verified and searchable. No completion card enters a user-turn inference sequence; accepted associations and their criteria are unchanged.
+- Filter changes explicitly pause following through `Workspace.setFilter`. Internal category assignments no longer pause following implicitly. Return to Live and Clear Display retain their established All events / follow behavior.
+- Both build methods share recursive source discovery. A separate Python regression check covers nested folders, spaces, deterministic ordering, and exclusion of tests and non-Swift files.
+- Typed oversized-record errors distinguish initial-load failure from an interrupted monitoring update. Initial loading does not claim a partial index exists; if another snapshot is displayed, the alert says it remains available. Monitoring pauses with an explicit retained-evidence message. The 64 MiB ceiling and transactional indexing remain unchanged; no records are skipped.
+- **61 core tests passed, zero failures; one optional multi-gigabyte test skipped** (62 discovered), with both actual-log suites enabled. The build-discovery regression also passed. New checks cover orphan/malformed/mismatched/overlapping completion evidence, no inferred outcomes, no diagnostics in inference turns, provisional record deduplication, search, Clear Display, digest rejection after rewrite, and an actual oversized record on initial load and incremental refresh. The latter confirmed no committed index advance or source modification and continued access to previously indexed evidence.
+- Native UI verification: real unassociated INFO records were available in Log diagnostics with Source and the association explanation. A disposable orphan/malformed fixture displayed both records correctly. Changing to Model output paused following; Return to Live restored All events and following. Clear Display then showed only a newly appended diagnostic while continuing to follow. Opening a disposable oversized file displayed the new first-open error and retained the prior snapshot.
+- The app was returned to the actual current log. The user's selected code-review interaction, Source representation, and active monitoring were observed at completion. Native UI automation briefly detected concurrent user interaction; a fresh state read resolved it, and the final user selection was preserved.
+- Real-log association remains deliberately conservative: the current source contains summaries rejected because request lifetimes are overlapping or unresolved. They are now inspectable instead of silently omitted. This pass does not relax correlation or assert missing token counts or outcomes.
+
+No Hermes/oMLX configuration, native logs, or external utilities were modified. The independent review and assessment documents were left untouched and outside the implementation commit.
+
+---
+
 # Clear Display — November 21, 2026
 
 Version **0.2.3 (10)** built, installed, signature-verified, and launched.

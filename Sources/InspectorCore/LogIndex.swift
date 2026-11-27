@@ -54,7 +54,10 @@ public struct LogIndex: Sendable {
                 guard !chunk.isEmpty else { throw InspectorError.invalid("The source changed while indexing. Monitoring will retry.") }
                 readOffset += UInt64(chunk.count); next.bytesRead += UInt64(chunk.count)
                 // Include FileHandle's autoreleased read buffers as well as parser temporaries.
-                try next.append(chunk)
+                do { try next.append(chunk) }
+                catch InspectorError.recordTooLarge {
+                    throw InspectorError.recordTooLarge(indexedEvidenceAvailable: lastSnapshot != nil)
+                }
             }
         }
         let (afterSize, afterInode, afterModified) = try LogReader.metadata(url)
@@ -95,7 +98,7 @@ public struct LogIndex: Sendable {
         }
         if used > buffer.startIndex { buffer = Data(buffer[used...]) }
         guard buffer.count + recordBytes.count <= LogReader.maximumRecord else {
-            throw InspectorError.invalid("A single record exceeds the 64 MiB safety limit. Previously indexed evidence remains available; choose another source or stop monitoring.")
+            throw InspectorError.recordTooLarge(indexedEvidenceAvailable: false)
         }
     }
 
@@ -115,7 +118,7 @@ public struct LogIndex: Sendable {
             current = LogRecord(source: SourceRef(offset: offset, length: data.count, line: line, endLine: line), timestamp: "", logger: "unknown", level: "WARNING", body: "Unframed source content\n" + text)
         }
         recordBytes.append(data)
-        guard recordBytes.count <= LogReader.maximumRecord else { throw InspectorError.invalid("A single record exceeds the 64 MiB safety limit.") }
+        guard recordBytes.count <= LogReader.maximumRecord else { throw InspectorError.recordTooLarge(indexedEvidenceAvailable: false) }
         offset += UInt64(data.count); line += 1
     }
 }

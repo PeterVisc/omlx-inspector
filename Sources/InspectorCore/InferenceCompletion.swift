@@ -58,18 +58,36 @@ extension EvidenceBuilder {
         var outputEvent: Int?
     }
 
+    private mutating func rejectCompletion(_ record: LogRecord, reason: String) {
+        // Preserve the source in existing, unattributed diagnostics; never add it to an inference cycle.
+        diagnostic(record, title: "Unassociated completion summary",
+                   note: reason + " Original INFO evidence is available in Source; no request association or outcome is inferred.")
+        warn(reason + " See Log diagnostics for the original INFO record.")
+    }
+
     mutating func consumeCompletion(_ record: LogRecord) {
         defer {
             completionOpen = max(0, completionOpen - 1)
             if completionOpen == 0 { completionOverlap = false }
             completionWindow = nil
         }
+        guard let completion = InferenceCompletion.parse(record) else {
+            rejectCompletion(record, reason: "The server completion summary could not be parsed.")
+            return
+        }
         // Keep all overlapping HTTP lifetimes ambiguous, including a new request
         // arriving after scheduler finish but before the preceding server summary.
         guard completionOpen == 1, !completionOverlap, active.isEmpty, pending.isEmpty,
               let window = completionWindow, window.schedulerID != nil,
-              let finished = window.finishedAt, let outputTime = window.outputAt, let outputIndex = window.outputEvent,
-              let completion = InferenceCompletion.parse(record) else { return }
+              let finished = window.finishedAt, let outputTime = window.outputAt, let outputIndex = window.outputEvent else {
+            let reason = completionOpen == 0
+                ? "No open incoming request could be associated with this server completion."
+                : completionOpen > 1 || completionOverlap
+                    ? "Overlapping or unresolved request lifetimes prevent a reliable completion association."
+                    : "The request, scheduler finish, or generated output needed for completion association is unavailable or ambiguous."
+            rejectCompletion(record, reason: reason)
+            return
+        }
         let request = turns[window.turn].events[window.event]
         guard request.metrics?.model == completion.model,
               request.metrics?.promptTokens == completion.promptTokens,
@@ -80,7 +98,7 @@ extension EvidenceBuilder {
               completion.duration <= requestDuration + 0.02,
               let schedulerDuration = request.metrics?.elapsedSeconds,
               completion.duration + 0.02 >= schedulerDuration else {
-            warn("A server completion could not be reliably associated; model, token counts, or timing did not agree.")
+            rejectCompletion(record, reason: "The server completion could not be reliably associated; model, token counts, or timing did not agree.")
             return
         }
         turns[window.turn].events[window.event].completion = completion
