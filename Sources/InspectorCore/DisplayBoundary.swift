@@ -34,7 +34,12 @@ public struct DisplayBoundary: Sendable {
     /// `snapshot` reduced to events and records after the boundary. Turns left empty are removed.
     public func applying(to snapshot: LogSnapshot) -> LogSnapshot {
         var display = snapshot
-        display.records = snapshot.records.filter { includes($0, generation: snapshot.generation) }
+        if generation == snapshot.generation, let lastRecord {
+            // Records are in source order, so only those from the boundary onward can be included.
+            let start = snapshot.records.firstIndex(atOrAfter: lastRecord.offset)
+            display.records = RecordList(
+                snapshot.records[start...].lazy.filter { includes($0, generation: snapshot.generation) })
+        }
         display.turns = snapshot.turns.compactMap { turn in
             var visible = turn
             visible.events = turn.events.filter { includes($0, generation: snapshot.generation) }

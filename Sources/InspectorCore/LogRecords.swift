@@ -46,13 +46,8 @@ public extension LogSnapshot {
         let offset =
             completion ? event.completion?.source.offset ?? event.evidence.source.offset : event.evidence.source.offset
         // Source order is stable across live updates; avoid scanning every record per card.
-        var low = 0
-        var high = records.count
-        while low < high {
-            let mid = (low + high) / 2
-            if records[mid].source.offset < offset { low = mid + 1 } else { high = mid }
-        }
-        return low < records.count && records[low].source.offset == offset ? records[low] : nil
+        let index = records.firstIndex(atOrAfter: offset)
+        return index < records.count && records[index].source.offset == offset ? records[index] : nil
     }
 }
 
@@ -92,7 +87,7 @@ public extension LogReader {
 
     /// Full source search, including records that produce no execution event.
     static func searchRecords(
-        _ query: String, snapshot: LogSnapshot, records: [IndexedLogRecord]? = nil, limit: Int = 200
+        _ query: String, snapshot: LogSnapshot, records: RecordList? = nil, limit: Int = 200
     ) throws -> RecordSearchResults {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return RecordSearchResults(hits: [], limited: false) }

@@ -26,11 +26,13 @@ public struct LogIndex: Sendable {
     private var buffer = Data()
     private var recordBytes = Data()
     private var current: LogRecord?
-    private var records: [IndexedLogRecord] = []
+    private var records = RecordList()
+    private var loggers: Set<String> = []
     private var offset: UInt64 = 0
     private var line = 1
     private var count = 0
-    private var lastSnapshot: LogSnapshot?
+    /// Whether a snapshot has been produced, so later refreshes compare against this state.
+    private var hasIndexed = false
 
     public init(url: URL) { self.url = url }
 
@@ -41,7 +43,7 @@ public struct LogIndex: Sendable {
     /// or an error leaves the previous state intact.
     public mutating func refresh() throws -> IndexUpdate? {
         let (newSize, newInode, newModified) = try LogReader.metadata(url)
-        if lastSnapshot != nil, newSize == size, newInode == inode, newModified == modified { return nil }
+        if hasIndexed, newSize == size, newInode == inode, newModified == modified { return nil }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         func read(_ at: UInt64, _ length: Int) throws -> Data {
@@ -49,7 +51,7 @@ public struct LogIndex: Sendable {
             return try file.read(upToCount: length) ?? Data()
         }
         var reason: String?
-        if lastSnapshot != nil {
+        if hasIndexed {
             if newInode != inode {
                 reason = "Log replaced or rotated. A new source generation was indexed."
             } else if newSize < size {
@@ -76,7 +78,7 @@ public struct LogIndex: Sendable {
                 next.bytesRead += UInt64(chunk.count)
                 // Include FileHandle's autoreleased read buffers as well as parser temporaries.
                 do { try next.append(chunk) } catch InspectorError.recordTooLarge {
-                    throw InspectorError.recordTooLarge(indexedEvidenceAvailable: lastSnapshot != nil)
+                    throw InspectorError.recordTooLarge(indexedEvidenceAvailable: hasIndexed)
                 }
             }
         }
@@ -88,12 +90,16 @@ public struct LogIndex: Sendable {
         next.modified = newModified
         next.head = try read(0, Int(min(4096, newSize)))
         next.tail = try read(newSize - min(4096, newSize), Int(min(4096, newSize)))
+        // The open record and any partial line are interpreted provisionally, in copies, so the
+        // index itself only ever holds complete records. Copies of `RecordList` share storage.
         var snapshotBuilder = next.builder
         var indexedRecords = next.records
+        var indexedLoggers = next.loggers
         if var openRecord = next.current {
             openRecord.source.digest = SHA256.hash(data: next.recordBytes).description
             try snapshotBuilder.consume(openRecord)
             indexedRecords.append(IndexedLogRecord(openRecord))
+            indexedLoggers.insert(openRecord.logger)
         }
         if !next.buffer.isEmpty {
             // Do not withdraw the preceding complete evidence while the next line
@@ -106,6 +112,7 @@ public struct LogIndex: Sendable {
                 body: LogGrammar.incompleteRecordPrefix + " at current boundary")
             try snapshotBuilder.consume(partial)
             indexedRecords.append(IndexedLogRecord(partial))
+            indexedLoggers.insert(partial.logger)
         }
         snapshotBuilder.finish()
         let snapshot = LogSnapshot(
@@ -113,8 +120,9 @@ public struct LogIndex: Sendable {
             turns: snapshotBuilder.turns,
             recordCount: next.count + (next.current == nil ? 0 : 1) + (next.buffer.isEmpty ? 0 : 1),
             warnings: snapshotBuilder.warnings,
-            generation: next.generation, hasPartialRecord: !next.buffer.isEmpty, records: indexedRecords)
-        next.lastSnapshot = snapshot
+            generation: next.generation, hasPartialRecord: !next.buffer.isEmpty, records: indexedRecords,
+            loggers: indexedLoggers.sorted())
+        next.hasIndexed = true
         self = next
         return IndexUpdate(snapshot: snapshot, reset: reason != nil, recovery: reason)
     }
@@ -143,6 +151,7 @@ public struct LogIndex: Sendable {
                 try builder.consume(openRecord)
                 count += 1
                 records.append(IndexedLogRecord(openRecord))
+                loggers.insert(openRecord.logger)
             }
             recordBytes = Data()
             let parts = (1...5).map { String(text[Range(headerMatch.range(at: $0), in: text)!]) }

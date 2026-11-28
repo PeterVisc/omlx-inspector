@@ -140,7 +140,9 @@ public struct LogSnapshot: Sendable {
     /// Whether the file ends with an incomplete line that is still being written.
     public var hasPartialRecord = false
     /// Every framed record, in source order.
-    public var records: [IndexedLogRecord] = []
+    public var records = RecordList()
+    /// The distinct logger names across ``records``, sorted.
+    public var loggers: [String] = []
 
     public var requestCount: Int { turns.reduce(0) { total, turn in total + turn.requests } }
     public var callCount: Int { turns.reduce(0) { total, turn in total + turn.calls } }

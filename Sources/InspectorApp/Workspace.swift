@@ -81,7 +81,7 @@ import AppKit
     private(set) var displaySnapshot: LogSnapshot?
     private func updateDisplay() {
         displaySnapshot = snapshot.map { displayBoundary?.applying(to: $0) ?? $0 }
-        recordLoggers = Array(Set(snapshot?.records.map(\.logger) ?? [])).sorted()
+        recordLoggers = snapshot?.loggers ?? []
         updateRecords()
     }
     func isDisplayed(_ event: InspectorEvent) -> Bool {
@@ -143,7 +143,7 @@ import AppKit
     var recordLevel: RecordLevel = .all { didSet { recordFilterChanged() } }
     var recordLogger: LoggerFilter = .all { didSet { recordFilterChanged() } }
     private(set) var recordLoggers: [String] = []
-    private(set) var filteredRecords: [IndexedLogRecord] = []
+    private(set) var filteredRecords = RecordList()
     var recordPage = 0
     var recordNavigation = 0
     var recordSearchResults: RecordSearchResults?
@@ -196,8 +196,12 @@ import AppKit
     var pagedRecords: [IndexedLogRecord] { Array(filteredRecords.dropFirst(recordPage * pageSize).prefix(pageSize)) }
     var recordText: String { recordMode == .source ? detail?.raw ?? "" : detail?.structured ?? "" }
     private func updateRecords() {
+        let records = displaySnapshot?.records ?? RecordList()
+        // Unfiltered is the common case while following; share the snapshot's storage instead of copying it.
         filteredRecords =
-            displaySnapshot?.records.filter { recordLevel.includes($0.level) && recordLogger.includes($0.logger) } ?? []
+            recordLevel == .all && recordLogger == .all
+            ? records
+            : RecordList(records.lazy.filter { recordLevel.includes($0.level) && recordLogger.includes($0.logger) })
         recordPage = min(recordPage, recordPageCount - 1)
     }
     private func recordFilterChanged() {
