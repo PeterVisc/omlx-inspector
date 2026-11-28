@@ -156,6 +156,34 @@ final class WorkspaceTests: XCTestCase {
         XCTAssertNil(model.pendingReplacement)
         XCTAssertNil(model.displayBoundary)
     }
+    @MainActor func testMonitoringResumesAfterFailedOrCancelledReload() async throws {
+        let (model, _) = workspace()
+        defer { model.stop() }
+        let url = try fixture()
+        model.load(url)
+        try await waitFor("load") { model.snapshot != nil && !model.loading }
+        let append = { (body: String) in
+            let handle = try FileHandle(forWritingTo: url)
+            try handle.seekToEnd()
+            try handle.write(contentsOf: Data(self.line(body, logger: "custom.logger", level: "INFO").utf8))
+            try handle.close()
+        }
+        // A load that fails (a directory is not a log) must not leave the open log unmonitored.
+        model.load(FileManager.default.temporaryDirectory)
+        try await waitFor("failed load") { model.error != nil && !model.loading }
+        try append("after failed load")
+        try await waitFor("monitoring after failure") {
+            model.snapshot?.records.contains { $0.summary == "after failed load" } == true
+        }
+        // Neither may a load the user cancels.
+        model.load(url)
+        model.cancel()
+        XCTAssertFalse(model.loading)
+        try append("after cancelled load")
+        try await waitFor("monitoring after cancel") {
+            model.snapshot?.records.contains { $0.summary == "after cancelled load" } == true
+        }
+    }
     @MainActor func testNativePanesRenderWithFixture() async throws {
         _ = NSApplication.shared
         let (model, _) = workspace()
