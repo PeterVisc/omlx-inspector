@@ -13,11 +13,13 @@ final class CoreBoundaryTests: XCTestCase {
             ("{broken", "{broken")
         ]
         for (input, expected) in cases {
-            XCTAssertEqual(ToolResultText.summary(input), expected, input)
+            let summary = ToolResultText.summary(input)
+            XCTAssertEqual(summary.text, expected, input)
+            XCTAssertEqual(summary.reportsFailure, expected.hasPrefix("Reported error"), input)
             let wrapped =
                 "<untrusted_tool_result source=\"fixture\">\nSafety preamble\n\n\(input)\n</untrusted_tool_result>"
             XCTAssertEqual(ToolResultText.payload(wrapped), input)
-            XCTAssertEqual(ToolResultText.summary(wrapped), expected)
+            XCTAssertEqual(ToolResultText.summary(wrapped).text, expected)
         }
         for malformed in [
             "<untrusted_tool_result source=\"x\">\n\nmissing close",
@@ -45,5 +47,16 @@ final class CoreBoundaryTests: XCTestCase {
         XCTAssertNil(EvidenceBuilder.elapsedSeconds(from: "2026-11-27 10:00:00,000", to: "invalid"))
         XCTAssertEqual(
             EvidenceBuilder.elapsedSeconds(from: "2026-11-27 10:00:01,000", to: "2026-11-27 10:00:00,000"), -1)
+    }
+
+    func testTimeOfDay() {
+        XCTAssertEqual(LogTimestamp.timeOfDay("2026-11-27 10:04:59,123"), "10:04:59")
+        XCTAssertEqual(LogTimestamp.timeOfDay("2026-11-27 10:04:59,123", includingSeconds: false), "10:04")
+        XCTAssertEqual(LogTimestamp.timeOfDay(""), "")
+    }
+
+    func testProblemLevels() {
+        for level in ["WARNING", "ERROR", "CRITICAL"] { XCTAssertTrue(LogGrammar.problemLevels.contains(level)) }
+        for level in ["TRACE", "DEBUG", "INFO", "warning"] { XCTAssertFalse(LogGrammar.problemLevels.contains(level)) }
     }
 }

@@ -149,7 +149,7 @@ final class InspectorTests: XCTestCase {
     func testWrappedToolErrorSummaryUsesReportedEvidence() throws {
         let content =
             "<untrusted_tool_result source=\"example\">\nSafety preamble.\n\n{\"success\":false,\"stderr\":\"Traceback\\nModuleNotFoundError: example\"}\n</untrusted_tool_result>"
-        XCTAssertEqual(ToolResultText.summary(content), "Reported error · ModuleNotFoundError: example")
+        XCTAssertEqual(ToolResultText.summary(content).text, "Reported error · ModuleNotFoundError: example")
         let s = try LogReader.load(
             temp(request(initial + [["role": "tool", "tool_call_id": "missing", "content": content]])))
         let e = try XCTUnwrap(s.turns.flatMap(\.events).first { $0.kind == .result })

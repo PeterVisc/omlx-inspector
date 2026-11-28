@@ -13,6 +13,8 @@ public struct IndexedLogRecord: Identifiable, Sendable, Equatable {
     public let summary: String
     /// The scheduler request UUID named at the start of the record, if any.
     public let requestID: String?
+    /// Whether the record's level is a warning, error, or critical.
+    public var isProblem: Bool { LogGrammar.problemLevels.contains(level) }
 
     init(_ record: LogRecord) {
         source = record.source

@@ -173,7 +173,7 @@ struct EvidenceBuilder: Sendable {
             }
             return
         }
-        if record.level == "ERROR" || record.level == "WARNING" || record.level == "CRITICAL" {
+        if LogGrammar.problemLevels.contains(record.level) {
             diagnostic(record, title: record.level.capitalized)
         }
     }
@@ -360,11 +360,12 @@ struct EvidenceBuilder: Sendable {
                     eligible.count == 1 && turns[eligible[0].turn].events[eligible[0].event].linkedEvent == nil
                     ? eligible[0] : nil
                 let name = linked.map { turns[$0.turn].events[$0.event].title } ?? "Unmatched tool"
+                let result = ToolResultText.summary(content)
                 var event = InspectorEvent(
-                    id: eventID, kind: .result, title: "\(name) result", summary: ToolResultText.summary(content),
+                    id: eventID, kind: .result, title: "\(name) result", summary: result.text,
                     timestamp: record.timestamp,
                     note: note + " This is an agent-reported result, not independent execution telemetry.",
-                    evidence: ref, toolID: toolCallID)
+                    evidence: ref, toolID: toolCallID, reportsFailure: result.reportsFailure)
                 if let match = linked {
                     event.linkedEvent = turns[match.turn].events[match.event].id
                     turns[match.turn].events[match.event].linkedEvent = eventID

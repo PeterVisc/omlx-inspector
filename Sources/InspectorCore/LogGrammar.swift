@@ -90,6 +90,9 @@ enum LogGrammar {
     static let completionSummary = Pattern(
         id: "completionSummary", logger: "omlx.server", level: "INFO", prefix: "Chat completion:")
 
+    /// Levels surfaced as diagnostics and highlighted in Log Records.
+    static let problemLevels: Set<String> = ["WARNING", "ERROR", "CRITICAL"]
+
     static let requestBodySeparator = " — body: "
     static let generatedBodySeparator = "generated text:\n"
     static let incompleteRecordPrefix = "Incomplete final record"

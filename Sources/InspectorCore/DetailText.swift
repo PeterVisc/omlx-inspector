@@ -39,7 +39,7 @@ enum DetailText {
             if role == "system" || role == "developer" {
                 lines.append("Instructions · complete text in Structured")
             } else if !content.isEmpty {
-                lines.append(role == "tool" ? ToolResultText.summary(content) : concise(content))
+                lines.append(role == "tool" ? ToolResultText.summary(content).text : concise(content))
             }
             for call in message["tool_calls"] as? [[String: Any]] ?? [] {
                 let function = call["function"] as? [String: Any] ?? [:]

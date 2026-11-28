@@ -16,8 +16,14 @@ enum ToolResultText {
         return content
     }
 
-    /// A one-line summary of a tool result. Reported failures are labeled.
-    static func summary(_ content: String) -> String {
+    /// A tool result reduced to one line, and whether the agent reported it as a failure.
+    struct Summary: Equatable {
+        var text: String
+        var reportsFailure: Bool
+    }
+
+    /// A one-line summary of a tool result. Reported failures are labeled "Reported error".
+    static func summary(_ content: String) -> Summary {
         let payload = payload(content)
         if let result = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] {
             let failure =
@@ -30,11 +36,11 @@ enum ToolResultText {
                         JSONText.displayText(result["stderr"]).split(separator: "\n").last.map(String.init) ?? "",
                         JSONText.displayText(result["output"])
                     ].first { !$0.isEmpty } ?? "Nonzero exit code or unsuccessful result"
-                return "Reported error · " + TextPreview.singleLine(explanation)
+                return Summary(text: "Reported error · " + TextPreview.singleLine(explanation), reportsFailure: true)
             }
             let output = JSONText.displayText(result["output"])
-            if !output.isEmpty { return TextPreview.singleLine(output) }
+            if !output.isEmpty { return Summary(text: TextPreview.singleLine(output), reportsFailure: false) }
         }
-        return TextPreview.singleLine(payload)
+        return Summary(text: TextPreview.singleLine(payload), reportsFailure: false)
     }
 }

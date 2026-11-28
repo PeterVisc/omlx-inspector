@@ -87,6 +87,8 @@ public struct InspectorEvent: Identifiable, Sendable {
     public var metrics: RequestMetrics? = nil
     /// For requests and outputs: the associated server completion summary, if any.
     public var completion: InferenceCompletion? = nil
+    /// For tool results: whether the agent reported the call as failed.
+    public var reportsFailure = false
 
     /// The summary shown on timeline cards, with prompt tokens appended for requests.
     public var compactSummary: String {
@@ -97,7 +99,7 @@ public struct InspectorEvent: Identifiable, Sendable {
     }
 
     /// Whether the event belongs in the "Errors & warnings" filter.
-    public var isIssue: Bool { kind == .diagnostic || (kind == .result && summary.hasPrefix("Reported error")) }
+    public var isIssue: Bool { kind == .diagnostic || reportsFailure }
 }
 
 /// A user turn: one user message and the inference activity that followed it.
