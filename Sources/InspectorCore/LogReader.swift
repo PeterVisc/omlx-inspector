@@ -24,32 +24,32 @@ public enum LogReader {
         // Generated text is model output; it may legitimately contain the request separator.
         if !event.evidence.generated, let range = raw.range(of: LogGrammar.requestBodySeparator),
             let json = try? JSONSerialization.jsonObject(with: Data(raw[range.upperBound...].utf8)),
-            let payload = json as? [String: Any]
+            let object = json as? [String: Any]
         {
-            if let index = event.evidence.messageIndex, let messages = payload["messages"] as? [[String: Any]],
+            let payload = RequestPayload(raw: object)
+            if let index = event.evidence.messageIndex, let messages = payload.messages,
                 messages.indices.contains(index)
             {
-                let message = messages[index]
-                if let callIndex = event.evidence.callIndex, let toolCalls = message["tool_calls"] as? [[String: Any]],
+                let message = RequestPayload.Message(raw: messages[index])
+                if let callIndex = event.evidence.callIndex, let toolCalls = message.toolCalls,
                     toolCalls.indices.contains(callIndex)
                 {
                     let call = toolCalls[callIndex]
-                    let function = call["function"] as? [String: Any] ?? [:]
-                    let arguments = JSONText.displayText(function["arguments"])
+                    let structured = JSONText.prettyPrinted(call.raw)
                     let formatted =
-                        (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))).map(JSONText.readableText)
-                        ?? arguments
+                        (try? JSONSerialization.jsonObject(with: Data(call.arguments.utf8))).map(JSONText.readableText)
+                        ?? call.arguments
                     return EventDetail(
-                        readable: formatted, structured: JSONText.prettyPrinted(call), raw: raw,
-                        tree: includeTree ? try? StructuredValue.parse(JSONText.prettyPrinted(call)) : nil)
+                        readable: formatted, structured: structured, raw: raw,
+                        tree: includeTree ? try? StructuredValue.parse(structured) : nil)
                 }
-                var readable = JSONText.displayText(message["content"])
+                var readable = message.content
                 // Reasoning stays in the structured representation, separately identified by its original key.
                 if readable.isEmpty {
                     readable =
                         "No text content. See Structured for the complete message, including any reasoning or tool calls."
                 }
-                if message["role"] as? String == "tool" {
+                if message.role == "tool" {
                     let payload = ToolResultText.payload(readable)
                     let wrapper = payload != readable
                     readable =
@@ -62,19 +62,22 @@ public enum LogReader {
                 } else if let parsed = try? JSONSerialization.jsonObject(with: Data(readable.utf8)) {
                     readable = JSONText.prettyPrinted(parsed)
                 }
+                let structured = JSONText.prettyPrinted(message.raw)
                 return EventDetail(
-                    readable: readable, structured: JSONText.prettyPrinted(message), raw: raw,
-                    tree: includeTree ? try? StructuredValue.parse(JSONText.prettyPrinted(message)) : nil)
+                    readable: readable, structured: structured, raw: raw,
+                    tree: includeTree ? try? StructuredValue.parse(structured) : nil)
             }
+            let structured = JSONText.prettyPrinted(payload.raw)
+            let readable =
+                event.kind == .request
+                ? DetailText.request(payload, continuation: event.continuation)
+                    + DetailText.requestMetrics(event, snapshot: snapshot)
+                : structured
             return EventDetail(
-                readable: event.kind == .request
-                    ? DetailText.request(payload, continuation: event.continuation)
-                        + DetailText.requestMetrics(event, snapshot: snapshot) : JSONText.prettyPrinted(payload),
-                structured: JSONText.prettyPrinted(payload),
-                raw: raw,
+                readable: readable, structured: structured, raw: raw,
                 tree: includeTree
-                    ? try? StructuredValue.parse(
-                        JSONText.prettyPrinted(payload), retainedMessages: event.continuation?.retainedMessages) : nil,
+                    ? try? StructuredValue.parse(structured, retainedMessages: event.continuation?.retainedMessages)
+                    : nil,
                 completionRaw: completionRaw)
         }
         let readable: String

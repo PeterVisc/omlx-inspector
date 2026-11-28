@@ -62,7 +62,8 @@ final class StructuredTests: XCTestCase {
     func testUnknownComparisonDoesNotMarkMessagesNew() throws {
         let tree = try StructuredValue.parse(#"{"messages":[{"role":"user","content":"Hi"}],"tools":[]}"#)
         XCTAssertFalse(flatten(tree).contains(where: \.isNewMessage))
-        let summary = DetailText.request(["messages": [["role": "user", "content": "Hi"]]], continuation: nil)
+        let summary = DetailText.request(
+            RequestPayload(raw: ["messages": [["role": "user", "content": "Hi"]]]), continuation: nil)
         XCTAssertTrue(summary.contains("comparison unavailable"))
         XCTAssertFalse(summary.contains("New user"))
     }
@@ -84,7 +85,7 @@ final class StructuredTests: XCTestCase {
             ], "tools": [[:], [:]], "custom": "preserved"
         ]
         let text = DetailText.request(
-            request,
+            RequestPayload(raw: request),
             continuation: RequestContinuation(
                 reason: "Continuing after terminal result", totalMessages: 4, retainedMessages: 2))
         XCTAssertTrue(text.contains("Messages: 4 total, 2 newly introduced, 2 retained"))

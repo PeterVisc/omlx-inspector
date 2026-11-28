@@ -3,20 +3,19 @@ import Foundation
 /// Builders for the Readable representation's prose sections.
 enum DetailText {
     /// The Readable representation of a request: totals, continuity, and the newly introduced messages.
-    static func request(_ request: [String: Any], continuation: RequestContinuation?) -> String {
-        let messages = request["messages"] as? [[String: Any]] ?? []
+    static func request(_ request: RequestPayload, continuation: RequestContinuation?) -> String {
+        let messages = (request.messages ?? []).map(RequestPayload.Message.init(raw:))
         let retained = continuation?.retainedMessages.flatMap { (0...messages.count).contains($0) ? $0 : nil }
-        var lines = [
-            "Model: \(JSONText.displayText(request["model"]).isEmpty ? "Unspecified" : JSONText.displayText(request["model"]))"
-        ]
+        let model = JSONText.displayText(request.raw["model"])
+        var lines = ["Model: \(model.isEmpty ? "Unspecified" : model)"]
         lines.append(
             "Messages: \(messages.count) total"
                 + (retained.map { ", \(messages.count - $0) newly introduced, \($0) retained" } ?? ""))
-        lines.append("Available tools: \((request["tools"] as? [Any])?.count ?? 0)")
+        lines.append("Available tools: \(request.toolCount)")
         if let continuation { lines += ["", continuation.reason] }
         if let explanation = continuation?.explanation { lines.append(explanation) }
         if let retained {
-            let counts = Dictionary(grouping: messages.prefix(retained), by: { $0["role"] as? String ?? "unknown" })
+            let counts = Dictionary(grouping: messages.prefix(retained), by: \.role)
                 .sorted { $0.key < $1.key }.map { "\($0.value.count) \($0.key)" }.joined(separator: " · ")
             if retained > 0 { lines.append("Retained context: " + counts) }
             lines += ["", "NEW SINCE THE PRECEDING INFERENCE"]
@@ -32,23 +31,21 @@ enum DetailText {
         }
         for index in (retained ?? 0)..<messages.count {
             let message = messages[index]
-            let role = message["role"] as? String ?? "unknown"
+            let role = message.role
             let description = role == "tool" ? "tool result" : role + " message"
             lines.append("[\(index)] \(retained == nil ? "" : "New ")\(description)")
-            let content = JSONText.displayText(message["content"])
+            let content = message.content
             if role == "system" || role == "developer" {
                 lines.append("Instructions · complete text in Structured")
             } else if !content.isEmpty {
                 lines.append(role == "tool" ? ToolResultText.summary(content).text : concise(content))
             }
-            for call in message["tool_calls"] as? [[String: Any]] ?? [] {
-                let function = call["function"] as? [String: Any] ?? [:]
-                let name =
-                    JSONText.displayText(function["name"]).isEmpty
-                    ? "Unnamed tool" : JSONText.displayText(function["name"])
-                lines.append(concise(name + "(" + JSONText.displayText(function["arguments"]) + ")"))
+            let calls = message.toolCalls ?? []
+            for call in calls {
+                let name = call.name.isEmpty ? "Unnamed tool" : call.name
+                lines.append(concise(name + "(" + call.arguments + ")"))
             }
-            if content.isEmpty && (message["tool_calls"] as? [Any] ?? []).isEmpty {
+            if content.isEmpty && calls.isEmpty {
                 lines.append("No text content; inspect this message's fields in Structured.")
             }
             lines.append("")

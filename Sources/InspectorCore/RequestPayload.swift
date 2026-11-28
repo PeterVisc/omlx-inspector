@@ -40,7 +40,9 @@ struct RequestPayload {
         let raw: [String: Any]
         var id: String? { raw["id"] as? String }
         private var function: [String: Any] { raw["function"] as? [String: Any] ?? [:] }
-        var name: String { function["name"] as? String ?? "Unnamed tool" }
+        /// The function name exactly as reported, if it is a string.
+        var reportedName: String? { function["name"] as? String }
+        var name: String { reportedName ?? "Unnamed tool" }
         var arguments: String { JSONText.displayText(function["arguments"]) }
     }
 }

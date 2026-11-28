@@ -186,21 +186,23 @@ struct EvidenceBuilder: Sendable {
         guard let messages = request.messages, !messages.isEmpty else {
             throw InspectorError.missingMessages
         }
+        // Fingerprints always use the original JSON values; the typed view is only for reading fields.
+        let typed = messages.map(RequestPayload.Message.init(raw:))
         let hashes = messages.map(JSONText.fingerprint)
         let fields = payload.filter { $0.key != "messages" }.mapValues(JSONText.fingerprint)
             .merging([
                 "system instructions": JSONText.fingerprint(
-                    messages.filter { ["system", "developer"].contains($0["role"] as? String ?? "") })
+                    typed.filter { ["system", "developer"].contains($0.role) }.map(\.raw))
             ]) { _, new in new }
-        let lastUser = messages.last(where: { $0["role"] as? String == "user" }).map(JSONText.fingerprint)
+        let lastUser = typed.last(where: { $0.role == "user" }).map { JSONText.fingerprint($0.raw) }
 
         // Lookup complete predecessor chains in O(message count), rather than
         // scanning every historical conversation for every incoming request.
         let chains = rollingChainHashes(of: hashes)
         let chain = chains.last ?? ""
-        let userPositions = messages.indices.filter { messages[$0]["role"] as? String == "user" }
+        let userPositions = typed.indices.filter { typed[$0].role == "user" }
         let prior = matchHistory(
-            hashes: hashes, chains: chains, messages: messages, fields: fields, userPositions: userPositions)
+            hashes: hashes, chains: chains, messages: typed, fields: fields, userPositions: userPositions)
 
         let group: Int
         var turn: Int
@@ -216,7 +218,7 @@ struct EvidenceBuilder: Sendable {
             turn = -1
         }
         turn = appendMessageEvents(
-            messages, from: skip, startingAt: turn, group: group, seenUsers: userPositions, record: record)
+            typed, from: skip, startingAt: turn, group: group, seenUsers: userPositions, record: record)
         if turn < 0 {
             turn = turns.count
             turns.append(
@@ -232,8 +234,8 @@ struct EvidenceBuilder: Sendable {
         let model = request.model
         let requestNumber = turns[turn].requestCount + 1
         let toolCount = request.toolCount
-        let addedMessages = Array(messages.dropFirst(skip))
-        let reason = continuationReason(for: addedMessages, matched: prior.matched, allMessages: messages)
+        let addedMessages = Array(typed.dropFirst(skip))
+        let reason = continuationReason(for: addedMessages, matched: prior.matched, allMessages: typed)
         let metrics = requestMetrics(
             model: model, matched: prior.matched, lastUser: lastUser, fields: fields, hashes: hashes, chain: chain)
         let explanation = continuityExplanation(
@@ -279,12 +281,13 @@ struct EvidenceBuilder: Sendable {
     /// Searches stored checkpoints for the unique earlier message-history prefix
     /// that explains this request. Ambiguity is preserved, not guessed away.
     private func matchHistory(
-        hashes: [String], chains: [String], messages: [[String: Any]], fields: [String: String], userPositions: [Int]
+        hashes: [String], chains: [String], messages: [RequestPayload.Message], fields: [String: String],
+        userPositions: [Int]
     ) -> HistoryMatch {
         let chain = chains.last ?? ""
         // A repeated rich history can be a retry/replay. Opening-only prompts may be
         // unrelated sessions and must not merge simply because their text matches.
-        let richHistory = messages.contains { ["assistant", "tool"].contains($0["role"] as? String ?? "") }
+        let richHistory = messages.contains { ["assistant", "tool"].contains($0.role) }
         let exact = richHistory ? historyChains[chain] ?? [] : []
         let candidates = exact.isEmpty ? chains.dropLast().flatMap { historyChains[$0] ?? [] } : exact
         let bestLength = candidates.map { histories[$0].count }.max() ?? 0
@@ -311,13 +314,14 @@ struct EvidenceBuilder: Sendable {
     /// Emits timeline events for every message not already observed in this
     /// conversation. Returns the turn that received the last message (-1 if none).
     private mutating func appendMessageEvents(
-        _ messages: [[String: Any]], from skip: Int, startingAt initialTurn: Int, group: Int, seenUsers: [Int],
+        _ messages: [RequestPayload.Message], from skip: Int, startingAt initialTurn: Int, group: Int,
+        seenUsers: [Int],
         record: LogRecord
     ) -> Int {
         var turn = initialTurn
         let lastSeenUser = seenUsers.last
         for index in skip..<messages.count {
-            let message = RequestPayload.Message(raw: messages[index])
+            let message = messages[index]
             let role = message.role
             let content = message.content
             let notification = role == "user" ? Self.backgroundNotification(content) : nil
@@ -411,28 +415,26 @@ struct EvidenceBuilder: Sendable {
     }
 
     /// Why this request appears to be happening, worded as an inference.
-    private func continuationReason(for addedMessages: [[String: Any]], matched: Int?, allMessages: [[String: Any]])
-        -> String
-    {
-        let resultMessages = addedMessages.filter { $0["role"] as? String == "tool" }
-        if let user = addedMessages.last(where: { $0["role"] as? String == "user" }),
-            Self.backgroundNotification(JSONText.displayText(user["content"])) != nil
+    private func continuationReason(
+        for addedMessages: [RequestPayload.Message], matched: Int?, allMessages: [RequestPayload.Message]
+    ) -> String {
+        let resultMessages = addedMessages.filter { $0.role == "tool" }
+        if let user = addedMessages.last(where: { $0.role == "user" }),
+            Self.backgroundNotification(user.content) != nil
         {
             return "Responding to a background-process notification"
         } else if matched != nil && addedMessages.isEmpty {
             return "Repeated request history (retry or replay)"
         } else if matched == nil {
             return "Starting this turn"
-        } else if addedMessages.contains(where: { $0["role"] as? String == "user" }) {
+        } else if addedMessages.contains(where: { $0.role == "user" }) {
             return "Responding to a new user message"
         } else if !resultMessages.isEmpty {
             let names = resultMessages.map { result -> String? in
-                guard let id = result["tool_call_id"] as? String else { return nil }
-                let matching = allMessages.flatMap { $0["tool_calls"] as? [[String: Any]] ?? [] }.filter {
-                    $0["id"] as? String == id
-                }
+                guard let id = result.toolCallID else { return nil }
+                let matching = allMessages.flatMap { $0.toolCalls ?? [] }.filter { $0.id == id }
                 guard matching.count == 1 else { return nil }
-                return (matching[0]["function"] as? [String: Any])?["name"] as? String
+                return matching[0].reportedName
             }
             if resultMessages.count == 1 {
                 return "Continuing after \(names[0] ?? "a tool") result"
