@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "oMLXInspector",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS("27.0")],  // Matches the app build (Tools/build.sh) and Info.plist.
     products: [.library(name: "InspectorCore", targets: ["InspectorCore"])],
     targets: [
         .target(name: "InspectorCore"),
