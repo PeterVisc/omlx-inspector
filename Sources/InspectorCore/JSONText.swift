@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// Conversions from decoded JSON values to display and comparison text.
@@ -33,6 +32,6 @@ enum JSONText {
     static func fingerprint(_ value: Any) -> String {
         let data =
             (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        return SHA256Hex.digest(of: data)
     }
 }

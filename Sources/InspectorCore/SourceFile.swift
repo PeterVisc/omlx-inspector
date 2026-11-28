@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// The properties that identify one version of a log file on disk.
@@ -36,7 +35,7 @@ extension LogSnapshot {
         guard data.count == source.length else {
             throw InspectorError.sourceUnavailable
         }
-        guard SHA256.hash(data: data).description == source.digest else {
+        guard SHA256Hex.digest(of: data) == source.digest else {
             throw InspectorError.recordChanged
         }
         return String(decoding: data, as: UTF8.self)

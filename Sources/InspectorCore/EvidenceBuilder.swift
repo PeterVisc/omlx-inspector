@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 /// Turns framed log records into conversations, turns, and timeline events.
 ///
@@ -261,7 +260,7 @@ struct EvidenceBuilder: Sendable {
     private func rollingChainHashes(of hashes: [String]) -> [String] {
         var chain = ""
         return hashes.map { hash in
-            chain = SHA256.hash(data: Data((chain + hash).utf8)).description
+            chain = SHA256Hex.digest(of: Data((chain + hash).utf8))
             return chain
         }
     }

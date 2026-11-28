@@ -45,7 +45,7 @@ public struct SourceRef: Sendable, Hashable {
     public var line: Int
     /// One-based line number of the record's last line.
     public var endLine: Int
-    /// SHA-256 digest of the record's bytes, compared before the bytes are displayed.
+    /// Lowercase hexadecimal SHA-256 digest of the record's bytes, compared before the bytes are displayed.
     public var digest: String = ""
 }
 

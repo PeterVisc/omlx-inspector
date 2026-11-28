@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import InspectorCore
 
@@ -132,5 +133,14 @@ final class LogRecordTests: XCTestCase {
         XCTAssertEqual(record.source.length, text.utf8.count)
         XCTAssertEqual(record.source.endLine, 20_002)
         XCTAssertEqual(try LogReader.detail(record, snapshot: s).raw, text)
+    }
+
+    func testRecordDigestIsLowercaseHexOfTheExactSourceBytes() throws {
+        let text = line("first") + line("second\ncontinued")
+        let s = try LogReader.load(temp(text))
+        let second = s.records[1].source
+        let bytes = Data(text.utf8)[Int(second.offset)..<(Int(second.offset) + second.length)]
+        let expected = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        XCTAssertEqual(second.digest, expected)
     }
 }

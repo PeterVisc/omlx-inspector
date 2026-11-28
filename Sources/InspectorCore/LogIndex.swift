@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 /// One framed log record: a header line plus any continuation lines, before interpretation.
 struct LogRecord: Sendable {
@@ -111,7 +110,7 @@ public struct LogIndex: Sendable {
         var indexedRecords = next.records
         var indexedLoggers = next.loggers
         if var openRecord = next.current {
-            openRecord.source.digest = SHA256.hash(data: next.recordBytes).description
+            openRecord.source.digest = SHA256Hex.digest(of: next.recordBytes)
             try snapshotBuilder.consume(openRecord)
             indexedRecords.append(IndexedLogRecord(openRecord))
             indexedLoggers.insert(openRecord.logger)
@@ -121,7 +120,7 @@ public struct LogIndex: Sendable {
             // is arriving. The fragment has its own source reference until framed.
             let ref = SourceRef(
                 offset: next.offset, length: next.buffer.count, line: next.line, endLine: next.line,
-                digest: SHA256.hash(data: next.buffer).description)
+                digest: SHA256Hex.digest(of: next.buffer))
             let partial = LogRecord(
                 source: ref, timestamp: "", logger: LogGrammar.unknownLogger, level: "WARNING",
                 body: LogGrammar.incompleteRecordPrefix + " at current boundary")
@@ -164,7 +163,7 @@ public struct LogIndex: Sendable {
             in: text, range: NSRange(text.startIndex..., in: text))
         {
             if var openRecord = current {
-                openRecord.source.digest = SHA256.hash(data: recordBytes).description
+                openRecord.source.digest = SHA256Hex.digest(of: recordBytes)
                 try builder.consume(openRecord)
                 count += 1
                 records.append(IndexedLogRecord(openRecord))
