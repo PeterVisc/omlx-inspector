@@ -54,9 +54,9 @@ public struct SourceRef: Sendable, Hashable {
 public struct Evidence: Sendable, Hashable {
     public var source: SourceRef
     /// Index into the request's `messages` array, when the event is a single message.
-    public var message: Int? = nil
+    public var messageIndex: Int? = nil
     /// Index into that message's `tool_calls` array, when the event is a single call.
-    public var call: Int? = nil
+    public var callIndex: Int? = nil
     /// Whether the source is a scheduler "generated text" record.
     public var generated = false
 }
@@ -111,9 +111,9 @@ public struct InspectorTurn: Identifiable, Sendable {
     public var events: [InspectorEvent]
 
     /// The number of inference requests in this turn.
-    public var requests: Int { events.filter { $0.kind == .request }.count }
+    public var requestCount: Int { events.filter { $0.kind == .request }.count }
     /// The number of structured tool calls in this turn.
-    public var calls: Int { events.filter { $0.kind == .call }.count }
+    public var callCount: Int { events.filter { $0.kind == .call }.count }
 }
 
 // MARK: - Snapshots
@@ -144,8 +144,8 @@ public struct LogSnapshot: Sendable {
     /// The distinct logger names across ``records``, sorted.
     public var loggers: [String] = []
 
-    public var requestCount: Int { turns.reduce(0) { total, turn in total + turn.requests } }
-    public var callCount: Int { turns.reduce(0) { total, turn in total + turn.calls } }
+    public var requestCount: Int { turns.reduce(0) { total, turn in total + turn.requestCount } }
+    public var callCount: Int { turns.reduce(0) { total, turn in total + turn.callCount } }
 }
 
 /// The content of one event or record in each of the Inspector's representations.

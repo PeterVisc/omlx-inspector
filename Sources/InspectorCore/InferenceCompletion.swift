@@ -100,9 +100,10 @@ extension EvidenceBuilder {
         guard request.metrics?.model == completion.model,
             request.metrics?.promptTokens == completion.promptTokens,
             request.metrics?.generatedTokens == completion.generatedTokens,
-            let outputDelay = Self.elapsed(outputTime, record.timestamp), (0...5).contains(outputDelay),
-            let finishedDelay = Self.elapsed(finished, outputTime), finishedDelay >= 0,
-            let requestDuration = Self.elapsed(request.timestamp, record.timestamp),
+            let outputDelay = Self.elapsedSeconds(from: outputTime, to: record.timestamp),
+            (0...5).contains(outputDelay),
+            let finishedDelay = Self.elapsedSeconds(from: finished, to: outputTime), finishedDelay >= 0,
+            let requestDuration = Self.elapsedSeconds(from: request.timestamp, to: record.timestamp),
             completion.duration <= requestDuration + 0.02,
             let schedulerDuration = request.metrics?.elapsedSeconds,
             completion.duration + 0.02 >= schedulerDuration

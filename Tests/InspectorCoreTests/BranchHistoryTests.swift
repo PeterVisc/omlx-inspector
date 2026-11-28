@@ -59,8 +59,8 @@ final class BranchHistoryTests: XCTestCase {
         XCTAssertEqual(events[4].continuation?.reason, "Responding to a new user message")
         XCTAssertEqual(events[4].metrics?.previousRequest, events[3].id)
         let turn = try XCTUnwrap(s.turns.first { $0.title == "Background process notification · proc_test" })
-        XCTAssertEqual(turn.requests, 1)
-        XCTAssertEqual(turn.calls, 0)
+        XCTAssertEqual(turn.requestCount, 1)
+        XCTAssertEqual(turn.callCount, 0)
         XCTAssertEqual(turn.timelineCycles(showContext: false).flatMap(\.events).count, 2)
         let detail = try LogReader.detail(events[3], snapshot: s)
         XCTAssertTrue(detail.raw.contains("review-call"))
@@ -181,7 +181,7 @@ final class BranchHistoryTests: XCTestCase {
         compressed[3]["content"] = "[terminal] compacted result"
         compressed += [["role": "user", "content": "Follow up"]]
         let s = try LogReader.load(temp(request(base) + request(prior) + request(skill) + request(compressed)))
-        XCTAssertEqual(s.turns[0].calls, 1)
+        XCTAssertEqual(s.turns[0].callCount, 1)
         XCTAssertNotEqual(s.turns.first?.group, s.turns.last?.group)
         XCTAssertNil(requests(s).last?.continuation?.retainedMessages)
         XCTAssertNil(requests(s).last?.metrics?.previousRequest)

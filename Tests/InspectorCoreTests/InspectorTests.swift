@@ -177,7 +177,7 @@ final class InspectorTests: XCTestCase {
             + line("Request a finished: stop", logger: "omlx.scheduler", level: "DEBUG")
             + line("Request a generated text:\nTool intent", logger: "omlx.scheduler") + request(next)
         let snapshot = try LogReader.load(temp(text))
-        let turn = try XCTUnwrap(snapshot.turns.first { $0.requests == 2 })
+        let turn = try XCTUnwrap(snapshot.turns.first { $0.requestCount == 2 })
         let requests = turn.events.filter { $0.kind == .request }
         XCTAssertEqual(requests.last?.continuation?.reason, "Continuing after terminal result")
         XCTAssertEqual(requests.last?.continuation?.messageDescription, "2 new messages · 6 previous messages retained")

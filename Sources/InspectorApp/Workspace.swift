@@ -314,7 +314,8 @@ import AppKit
                     turnID = turn.id
                 } else {
                     turnID =
-                        update.snapshot.turns.first(where: { $0.requests > 1 })?.id ?? update.snapshot.turns.first?.id
+                        update.snapshot.turns.first(where: { $0.requestCount > 1 })?.id
+                        ?? update.snapshot.turns.first?.id
                 }
                 loadSeconds = Date().timeIntervalSince(start)
                 loading = false

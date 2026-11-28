@@ -41,8 +41,9 @@ final class CoreBoundaryTests: XCTestCase {
     }
 
     func testElapsedKeepsSignedSpanAndRejectsInvalidTimestamps() {
-        XCTAssertNil(EvidenceBuilder.elapsed("invalid", "2026-11-27 10:00:00,000"))
-        XCTAssertNil(EvidenceBuilder.elapsed("2026-11-27 10:00:00,000", "invalid"))
-        XCTAssertEqual(EvidenceBuilder.elapsed("2026-11-27 10:00:01,000", "2026-11-27 10:00:00,000"), -1)
+        XCTAssertNil(EvidenceBuilder.elapsedSeconds(from: "invalid", to: "2026-11-27 10:00:00,000"))
+        XCTAssertNil(EvidenceBuilder.elapsedSeconds(from: "2026-11-27 10:00:00,000", to: "invalid"))
+        XCTAssertEqual(
+            EvidenceBuilder.elapsedSeconds(from: "2026-11-27 10:00:01,000", to: "2026-11-27 10:00:00,000"), -1)
     }
 }

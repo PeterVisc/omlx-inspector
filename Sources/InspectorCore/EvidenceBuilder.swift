@@ -121,7 +121,7 @@ struct EvidenceBuilder: Sendable {
                     turns[arrival.turn].events[arrival.event].metrics?.generatedTokens = Int(tokens)
                 }
                 if let start = turns[arrival.turn].events[arrival.event].metrics?.schedulerStart,
-                    let seconds = Self.elapsed(start, record.timestamp), seconds >= 0
+                    let seconds = Self.elapsedSeconds(from: start, to: record.timestamp), seconds >= 0
                 {
                     turns[arrival.turn].events[arrival.event].metrics?.elapsedSeconds = seconds
                 }
@@ -227,7 +227,7 @@ struct EvidenceBuilder: Sendable {
         }
 
         let model = request.model
-        let requestNumber = turns[turn].requests + 1
+        let requestNumber = turns[turn].requestCount + 1
         let toolCount = request.toolCount
         let addedMessages = Array(messages.dropFirst(skip))
         let reason = continuationReason(for: addedMessages, matched: prior.matched, allMessages: messages)
@@ -335,7 +335,7 @@ struct EvidenceBuilder: Sendable {
                 historical
                 ? "Historical context first seen in this request. Original event time is unavailable."
                 : "First observed in this request's message history; original message time is unavailable. Conversation continuity is inferred from exact history prefixes."
-            let ref = Evidence(source: record.source, message: index)
+            let ref = Evidence(source: record.source, messageIndex: index)
             let eventID = "m\(record.source.offset)-\(index)"
             if role == "user" {
                 turns[turn].events.append(
@@ -378,7 +378,8 @@ struct EvidenceBuilder: Sendable {
                             title: call.name,
                             summary: TextPreview.singleLine(call.arguments),
                             timestamp: record.timestamp, note: note + " Structured call reported by the agent.",
-                            evidence: Evidence(source: record.source, message: index, call: callIndex), toolID: callID)
+                            evidence: Evidence(source: record.source, messageIndex: index, callIndex: callIndex),
+                            toolID: callID)
                         if let callID {
                             calls["\(group):\(callID)", default: []].append((turn, turns[turn].events.count))
                         }
@@ -556,8 +557,8 @@ struct EvidenceBuilder: Sendable {
     }
     private static let timestampParser = TimestampParser()
 
-    /// Signed seconds between two log timestamps, or `nil` if either cannot be parsed.
-    static func elapsed(_ start: String, _ end: String) -> Double? {
+    /// Signed seconds from one log timestamp to another, or `nil` if either cannot be parsed.
+    static func elapsedSeconds(from start: String, to end: String) -> Double? {
         guard let begin = timestampParser.date(from: start), let finish = timestampParser.date(from: end) else {
             return nil
         }

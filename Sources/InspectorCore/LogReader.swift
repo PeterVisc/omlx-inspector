@@ -26,11 +26,11 @@ public enum LogReader {
             let json = try? JSONSerialization.jsonObject(with: Data(raw[range.upperBound...].utf8)),
             let payload = json as? [String: Any]
         {
-            if let index = event.evidence.message, let messages = payload["messages"] as? [[String: Any]],
+            if let index = event.evidence.messageIndex, let messages = payload["messages"] as? [[String: Any]],
                 messages.indices.contains(index)
             {
                 let message = messages[index]
-                if let callIndex = event.evidence.call, let toolCalls = message["tool_calls"] as? [[String: Any]],
+                if let callIndex = event.evidence.callIndex, let toolCalls = message["tool_calls"] as? [[String: Any]],
                     toolCalls.indices.contains(callIndex)
                 {
                     let call = toolCalls[callIndex]

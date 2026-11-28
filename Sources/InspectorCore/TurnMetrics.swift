@@ -43,8 +43,10 @@ public extension InspectorTurn {
         let end =
             terminal
             ? last?.timestamp : (events.map(\.timestamp) + requests.compactMap { $0.completion?.timestamp }).max()
-        let elapsed = requests.first.flatMap { first in end.flatMap { EvidenceBuilder.elapsed(first.timestamp, $0) } }
-            .flatMap { $0 >= 0 ? $0 : nil }
+        let elapsed = requests.first.flatMap { first in
+            end.flatMap { EvidenceBuilder.elapsedSeconds(from: first.timestamp, to: $0) }
+        }
+        .flatMap { $0 >= 0 ? $0 : nil }
         return TurnMetrics(
             peakPromptTokens: counts.max(), contextComplete: !requests.isEmpty && counts.count == requests.count,
             elapsedSeconds: elapsed, hasTerminalCompletion: terminal && elapsed != nil)

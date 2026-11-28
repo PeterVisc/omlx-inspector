@@ -58,8 +58,8 @@ final class LongTurnTests: XCTestCase {
         let full = try LogReader.load(url)
         XCTAssertEqual(live.turns.count, 1)
         let turn = try XCTUnwrap(live.turns.first)
-        XCTAssertEqual(turn.requests, 125)
-        XCTAssertEqual(turn.calls, 124)
+        XCTAssertEqual(turn.requestCount, 125)
+        XCTAssertEqual(turn.callCount, 124)
         XCTAssertEqual(turn.events.count, 499)
         XCTAssertEqual(turn.events.map(\.id), full.turns[0].events.map(\.id))
         XCTAssertEqual(

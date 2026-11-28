@@ -211,8 +211,8 @@ struct InspectorWindow: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(turn.title).font(.system(size: 12, weight: .medium)).lineLimit(3)
                                     HStack(spacing: 9) {
-                                        Label("\(turn.requests)", systemImage: "cpu")
-                                        Label("\(turn.calls)", systemImage: "wrench.and.screwdriver")
+                                        Label("\(turn.requestCount)", systemImage: "cpu")
+                                        Label("\(turn.callCount)", systemImage: "wrench.and.screwdriver")
                                         Spacer(minLength: 0)
                                         Text(String(turn.observed.dropFirst(11).prefix(5)))
                                     }.font(.system(size: 10)).foregroundStyle(.secondary)
@@ -234,7 +234,7 @@ struct InspectorWindow: View {
                         Text(turn.group == 0 ? "DIAGNOSTICS" : "USER TURN").font(.system(size: 10, weight: .bold))
                             .tracking(1.5).foregroundStyle(.secondary)
                         Spacer()
-                        Text("\(turn.requests) inference cycles   ·   \(turn.calls) tool calls").font(.caption)
+                        Text("\(turn.requestCount) inference cycles   ·   \(turn.callCount) tool calls").font(.caption)
                             .foregroundStyle(.secondary)
                     }
                     Text(turn.title).font(.system(size: 21, weight: .semibold)).lineLimit(3).textSelection(.enabled)
@@ -243,9 +243,9 @@ struct InspectorWindow: View {
                     } else {
                         let metrics = turn.metrics
                         ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 24) { turnMetrics(metrics, inferenceCount: turn.requests) }
+                            HStack(spacing: 24) { turnMetrics(metrics, inferenceCount: turn.requestCount) }
                             VStack(alignment: .leading, spacing: 8) {
-                                turnMetrics(metrics, inferenceCount: turn.requests)
+                                turnMetrics(metrics, inferenceCount: turn.requestCount)
                             }
                         }
                     }
