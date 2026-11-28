@@ -68,6 +68,7 @@ import AppKit
         monitorTask?.cancel()
         task = nil
         monitorTask = nil
+        monitoredSession = nil
         loading = false
         resetSearchState(dismiss: true)
         resetDetail()
@@ -185,6 +186,9 @@ import AppKit
     private var task: Task<Void, Never>?
     private var detailTask: Task<Void, Never>?
     private var monitorTask: Task<Void, Never>?
+    /// The session the live monitor reads. Kept so that monitoring of the log still on screen
+    /// can resume when a replacement load is cancelled or fails.
+    private var monitoredSession: LogSession?
     private var searchTask: Task<Void, Never>?
     /// The last selected event in each turn, keyed by turn ID.
     private var remembered: [String: String] = [:]
@@ -331,14 +335,26 @@ import AppKit
                 self.error = message
                 loading = false
                 monitorStatus = "Indexing stopped"
+                resumeMonitoringAfterInterruptedLoad()
             }
         }
     }
     func cancel() {
+        guard loading else { return }
         task?.cancel()
         loading = false
+        resumeMonitoringAfterInterruptedLoad()
+    }
+    /// `load(_:)` stops the monitor before indexing. If that load never replaces the snapshot,
+    /// resume monitoring the log that is still displayed, so "Monitoring" stays true.
+    private func resumeMonitoringAfterInterruptedLoad() {
+        guard snapshot != nil, let monitoredSession else { return }
+        monitorStatus = "Up to date"
+        startMonitoring(monitoredSession)
     }
     private func startMonitoring(_ current: LogSession) {
+        monitorTask?.cancel()
+        monitoredSession = current
         monitorTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
