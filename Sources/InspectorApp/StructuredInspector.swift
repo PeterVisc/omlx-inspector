@@ -22,7 +22,7 @@ struct StructuredInspector: View {
     }
     @State private var value = ""
     @State private var valueReady = false
-    @State private var visibleCharacters = 80000
+    @State private var visibleCharacters = Workspace.textPageCharacters
     var body: some View {
         VSplitView {
             VStack(alignment: .leading, spacing: 0) {
@@ -60,7 +60,8 @@ struct StructuredInspector: View {
                             HStack {
                                 Text("More content is available.").font(.caption).foregroundStyle(.secondary)
                                 Spacer()
-                                Button("Load more") { visibleCharacters += 80000 }.controlSize(.small)
+                                Button("Load more") { visibleCharacters += Workspace.textPageCharacters }.controlSize(
+                                    .small)
                             }.padding(10)
                         }
                     } else {
@@ -79,7 +80,7 @@ struct StructuredInspector: View {
         .task(id: selected?.id) {
             valueReady = false
             value = ""
-            visibleCharacters = 80000
+            visibleCharacters = Workspace.textPageCharacters
             guard let selected else { return }
             let complete = await Task.detached(priority: .userInitiated) { selected.completeText }.value
             guard !Task.isCancelled else { return }

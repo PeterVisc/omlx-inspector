@@ -173,13 +173,6 @@ struct InspectorWindow: View {
         } message: {
             Text(workspace.error ?? "")
         }
-        .onChange(of: workspace.turnID) { workspace.selectTurn() }
-        .onChange(of: workspace.eventID) { workspace.selectEvent() }
-        .onChange(of: workspace.showContext) {
-            if !workspace.visibleEvents.contains(where: { $0.id == workspace.eventID }) {
-                workspace.eventID = workspace.visibleEvents.first?.id
-            }
-        }
     }
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -198,12 +191,7 @@ struct InspectorWindow: View {
             if let s = workspace.displaySnapshot {
                 let groups = Dictionary(grouping: s.turns, by: \.group)
                 List(
-                    selection: Binding(
-                        get: { workspace.turnID },
-                        set: {
-                            workspace.following = false
-                            workspace.turnID = $0
-                        })
+                    selection: Binding(get: { workspace.turnID }, set: { workspace.showTurn($0) })
                 ) {
                     ForEach(groups.keys.sorted(), id: \.self) { group in
                         Section(group == 0 ? "Diagnostics" : "Conversation \(group) · inferred") {
@@ -349,14 +337,7 @@ struct InspectorWindow: View {
                     .focused($timelineFocused)
                     .onMoveCommand { direction in
                         guard direction == .up || direction == .down else { return }
-                        let events = workspace.visibleEvents
-                        guard !events.isEmpty else { return }
-                        let current = events.firstIndex(where: { $0.id == workspace.eventID }) ?? 0
-                        let next = min(max(current + (direction == .down ? 1 : -1), 0), events.count - 1)
-                        workspace.following = false
-                        workspace.eventID = events[next].id
-                        workspace.revealPage()
-                        workspace.relatedNavigation += 1
+                        workspace.moveEventSelection(by: direction == .down ? 1 : -1)
                     }
                     // Mouse selection never requests a reveal. Keyboard navigation and
                     // explicit “View call / result” navigation still bring targets into view.
@@ -512,7 +493,8 @@ struct InspectorWindow: View {
                         HStack {
                             Text("More content is available.").font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                            Button("Load more") { workspace.visibleCharacters += 80000 }.controlSize(.small)
+                            Button("Load more") { workspace.visibleCharacters += Workspace.textPageCharacters }
+                                .controlSize(.small)
                         }.padding(10)
                     }
                 }

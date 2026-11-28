@@ -40,3 +40,21 @@ enum LoggerFilter: Hashable {
         }
     }
 }
+
+/// `UserDefaults` keys. The raw values are what earlier builds wrote; never change them.
+enum PreferenceKey: String {
+    case appearance, mode, showContext, filter, monitoring, browsingMode, recordMode
+    /// The path of the last opened log.
+    case lastSource
+    /// The selected event, with the inode and digest that must still match to restore it.
+    case selectedEvent, selectedInode, selectedDigest
+    /// The selected record, with the inode and digest that must still match to restore it.
+    case selectedRecord, recordInode, recordDigest
+}
+
+extension UserDefaults {
+    func string(for key: PreferenceKey) -> String? { string(forKey: key.rawValue) }
+    func bool(for key: PreferenceKey) -> Bool { bool(forKey: key.rawValue) }
+    func object(for key: PreferenceKey) -> Any? { object(forKey: key.rawValue) }
+    func set(_ value: Any?, for key: PreferenceKey) { set(value, forKey: key.rawValue) }
+}

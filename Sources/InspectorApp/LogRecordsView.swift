@@ -66,9 +66,7 @@ struct LogRecordBrowser: View {
                         ForEach(workspace.pagedRecords) { record in
                             Button {
                                 focused = true
-                                workspace.following = false
-                                workspace.recordID = record.id
-                                workspace.selectRecord()
+                                workspace.clickRecord(record)
                             } label: {
                                 LogRecordRow(record: record, selected: record.id == workspace.recordID)
                             }.buttonStyle(.plain).id(record.id)
@@ -82,15 +80,7 @@ struct LogRecordBrowser: View {
                 .focusable().focusEffectDisabled().focused($focused)
                 .onMoveCommand { direction in
                     guard direction == .up || direction == .down else { return }
-                    let records = workspace.filteredRecords
-                    guard !records.isEmpty else { return }
-                    let index = workspace.recordID.flatMap(records.index(ofRecordID:)) ?? 0
-                    let next = min(max(index + (direction == .down ? 1 : -1), 0), records.count - 1)
-                    workspace.following = false
-                    workspace.recordID = records[next].id
-                    workspace.revealRecordPage()
-                    workspace.recordNavigation += 1
-                    workspace.selectRecord()
+                    workspace.moveRecordSelection(by: direction == .down ? 1 : -1)
                 }
                 .task(id: workspace.recordNavigation) {
                     // Wait for the new page/mode to lay out before an explicit reveal.
@@ -221,7 +211,8 @@ struct LogRecordInspector: View {
                         HStack {
                             Text("More content is available.").font(.caption).foregroundStyle(.secondary)
                             Spacer()
-                            Button("Load more") { workspace.visibleCharacters += 80000 }.controlSize(.small)
+                            Button("Load more") { workspace.visibleCharacters += Workspace.textPageCharacters }
+                                .controlSize(.small)
                         }.padding(10)
                     }
                 }
