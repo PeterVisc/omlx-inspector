@@ -61,7 +61,7 @@ struct EvidenceBuilder: Sendable {
             InspectorEvent(
                 id: "d\(record.source.offset)" + (discriminator.map { "-" + $0 } ?? ""), kind: .diagnostic,
                 title: title,
-                summary: LogReader.preview(record.body), timestamp: record.timestamp, note: note,
+                summary: TextPreview.singleLine(record.body), timestamp: record.timestamp, note: note,
                 evidence: Evidence(source: record.source)))
     }
     /// Interprets one complete record. The order of the checks below is significant.
@@ -155,7 +155,7 @@ struct EvidenceBuilder: Sendable {
             turns[turn].events.append(
                 InspectorEvent(
                     id: "o\(record.source.offset)", kind: .output, title: "Generated output",
-                    summary: LogReader.preview(LogReader.withoutReasoning(body)), timestamp: record.timestamp,
+                    summary: TextPreview.singleLine(TextPreview.withoutReasoning(body)), timestamp: record.timestamp,
                     note: note, evidence: Evidence(source: record.source, generated: true), requestID: captures[0]))
             if completionWindow?.schedulerID == captures[0], completionWindow?.finishedAt != nil, active.isEmpty {
                 completionWindow?.outputAt = record.timestamp
@@ -179,18 +179,18 @@ struct EvidenceBuilder: Sendable {
     /// Reconstructs one incoming chat-completion request: history continuity,
     /// timeline events, continuation reason, metrics, and the new checkpoint.
     mutating func request(_ record: LogRecord) throws {
-        let request = RequestPayload(raw: try LogReader.json(record))
+        let request = try RequestPayload(decoding: record)
         let payload = request.raw
         guard let messages = request.messages, !messages.isEmpty else {
             throw InspectorError.missingMessages
         }
-        let hashes = messages.map(LogReader.fingerprint)
-        let fields = payload.filter { $0.key != "messages" }.mapValues(LogReader.fingerprint)
+        let hashes = messages.map(JSONText.fingerprint)
+        let fields = payload.filter { $0.key != "messages" }.mapValues(JSONText.fingerprint)
             .merging([
-                "system instructions": LogReader.fingerprint(
+                "system instructions": JSONText.fingerprint(
                     messages.filter { ["system", "developer"].contains($0["role"] as? String ?? "") })
             ]) { _, new in new }
-        let lastUser = messages.last(where: { $0["role"] as? String == "user" }).map(LogReader.fingerprint)
+        let lastUser = messages.last(where: { $0["role"] as? String == "user" }).map(JSONText.fingerprint)
 
         // Lookup complete predecessor chains in O(message count), rather than
         // scanning every historical conversation for every incoming request.
@@ -322,7 +322,7 @@ struct EvidenceBuilder: Sendable {
             if role == "user" || turn < 0 {
                 let title =
                     notification.map { "Background process notification · \($0)" }
-                    ?? (role == "user" ? LogReader.preview(content, limit: 140) : "Carried conversation context")
+                    ?? (role == "user" ? TextPreview.singleLine(content, limit: 140) : "Carried conversation context")
                 turn = turns.count
                 turns.append(
                     InspectorTurn(
@@ -344,7 +344,7 @@ struct EvidenceBuilder: Sendable {
                         title: notification != nil
                             ? "Background process notification"
                             : (historical ? "Earlier user message" : "User message"),
-                        summary: LogReader.preview(content), timestamp: record.timestamp,
+                        summary: TextPreview.singleLine(content), timestamp: record.timestamp,
                         note: note
                             + (notification != nil
                                 ? " The message identifies itself as a Hermes gateway notification, not a human-authored user message."
@@ -358,7 +358,7 @@ struct EvidenceBuilder: Sendable {
                     ? eligible[0] : nil
                 let name = linked.map { turns[$0.turn].events[$0.event].title } ?? "Unmatched tool"
                 var event = InspectorEvent(
-                    id: eventID, kind: .result, title: "\(name) result", summary: LogReader.resultSummary(content),
+                    id: eventID, kind: .result, title: "\(name) result", summary: ToolResultText.summary(content),
                     timestamp: record.timestamp,
                     note: note + " This is an agent-reported result, not independent execution telemetry.",
                     evidence: ref, toolID: toolCallID)
@@ -376,7 +376,7 @@ struct EvidenceBuilder: Sendable {
                         let event = InspectorEvent(
                             id: "\(eventID)c\(callIndex)", kind: .call,
                             title: call.name,
-                            summary: LogReader.preview(call.arguments),
+                            summary: TextPreview.singleLine(call.arguments),
                             timestamp: record.timestamp, note: note + " Structured call reported by the agent.",
                             evidence: Evidence(source: record.source, message: index, call: callIndex), toolID: callID)
                         if let callID {
@@ -389,14 +389,15 @@ struct EvidenceBuilder: Sendable {
                     turns[turn].events.append(
                         InspectorEvent(
                             id: eventID, kind: .context, title: "Assistant message in history",
-                            summary: LogReader.preview(content), timestamp: record.timestamp,
+                            summary: TextPreview.singleLine(content), timestamp: record.timestamp,
                             note: note + " May repeat a previously observed generated output.", evidence: ref))
                 }
             } else {
                 turns[turn].events.append(
                     InspectorEvent(
                         id: eventID, kind: .context, title: "\(role.capitalized) message",
-                        summary: LogReader.preview(content), timestamp: record.timestamp, note: note, evidence: ref))
+                        summary: TextPreview.singleLine(content), timestamp: record.timestamp, note: note, evidence: ref
+                    ))
             }
         }
         return turn
@@ -408,7 +409,7 @@ struct EvidenceBuilder: Sendable {
     {
         let resultMessages = addedMessages.filter { $0["role"] as? String == "tool" }
         if let user = addedMessages.last(where: { $0["role"] as? String == "user" }),
-            Self.backgroundNotification(LogReader.string(user["content"])) != nil
+            Self.backgroundNotification(JSONText.displayText(user["content"])) != nil
         {
             return "Responding to a background-process notification"
         } else if matched != nil && addedMessages.isEmpty {

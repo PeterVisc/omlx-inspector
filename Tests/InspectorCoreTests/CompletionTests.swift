@@ -331,7 +331,7 @@ final class CompletionTests: XCTestCase {
         let text = try String(contentsOf: url, encoding: .utf8).replacingOccurrences(
             of: "finish_reason=tool_calls", with: "finish_reason=bad__calls")
         try Data((text + line("appended", 1020)).utf8).write(to: url, options: [])
-        XCTAssertNoThrow(try LogReader.sourceText(e.evidence.source, snapshot: s))
+        XCTAssertNoThrow(try s.verifiedText(of: e.evidence.source))
         XCTAssertThrowsError(try LogReader.detail(e, snapshot: s))
     }
 

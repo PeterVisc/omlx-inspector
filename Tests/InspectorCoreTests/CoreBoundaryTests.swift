@@ -13,18 +13,18 @@ final class CoreBoundaryTests: XCTestCase {
             ("{broken", "{broken")
         ]
         for (input, expected) in cases {
-            XCTAssertEqual(LogReader.resultSummary(input), expected, input)
+            XCTAssertEqual(ToolResultText.summary(input), expected, input)
             let wrapped =
                 "<untrusted_tool_result source=\"fixture\">\nSafety preamble\n\n\(input)\n</untrusted_tool_result>"
-            XCTAssertEqual(LogReader.resultPayload(wrapped), input)
-            XCTAssertEqual(LogReader.resultSummary(wrapped), expected)
+            XCTAssertEqual(ToolResultText.payload(wrapped), input)
+            XCTAssertEqual(ToolResultText.summary(wrapped), expected)
         }
         for malformed in [
             "<untrusted_tool_result source=\"x\">\n\nmissing close",
             "<untrusted_tool_result source=\"x\">no separator</untrusted_tool_result>",
             "ordinary text\n\n</untrusted_tool_result>"
         ] {
-            XCTAssertEqual(LogReader.resultPayload(malformed), malformed)
+            XCTAssertEqual(ToolResultText.payload(malformed), malformed)
         }
     }
 

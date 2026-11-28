@@ -38,7 +38,13 @@ enum LogGrammar {
         func captures(in body: String) -> [String]? {
             if let prefix, !body.hasPrefix(prefix) { return nil }
             guard let expression else { return [] }
-            return LogReader.captures(expression, body)
+            guard let match = expression.firstMatch(in: body, range: NSRange(body.startIndex..., in: body)) else {
+                return nil
+            }
+            // Groups that did not take part in the match are returned as empty strings.
+            return (1..<match.numberOfRanges).map {
+                Range(match.range(at: $0), in: body).map { String(body[$0]) } ?? ""
+            }
         }
         func matches(_ record: LogRecord) -> Bool { captures(in: record) != nil }
     }
@@ -72,6 +78,8 @@ enum LogGrammar {
         regex:
             #"^(?:Added request |Request |Aborted request |\[vlm_stream_generate\] Aborting request )([A-Za-z0-9_-]+)(?:\s|:|$)"#
     )
+    /// Compiled ``header``; matches the first line of every framed record.
+    static let headerExpression = header.expression!
     static let header = Pattern(
         id: "header",
         regex:

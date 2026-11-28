@@ -64,7 +64,8 @@ public final class StructuredValue: Identifiable, Sendable {
             if messageIndex != nil {
                 let calls = object["tool_calls"] as? [[String: Any]] ?? []
                 let names = calls.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
-                hint = names.isEmpty ? Self.short(LogReader.string(object["content"])) : names.joined(separator: ", ")
+                hint =
+                    names.isEmpty ? Self.short(JSONText.displayText(object["content"])) : names.joined(separator: ", ")
             } else {
                 hint = ""
             }
@@ -82,7 +83,7 @@ public final class StructuredValue: Identifiable, Sendable {
             preview = "\(array.count) \(noun)\(array.count == 1 ? "" : "s")"
         } else {
             children = []
-            literal = LogReader.pretty(value)
+            literal = JSONText.prettyPrinted(value)
             if let text = value as? String {
                 kind = .string
                 scalar = text
@@ -110,7 +111,7 @@ public final class StructuredValue: Identifiable, Sendable {
         guard !children.isEmpty else { return open + close }
         let padding = String(repeating: "  ", count: indentation + 1)
         let values = children.map { child in
-            padding + (kind == .object ? LogReader.pretty(child.key) + ": " : "")
+            padding + (kind == .object ? JSONText.prettyPrinted(child.key) + ": " : "")
                 + child.json(indentation: indentation + 1)
         }
         return open + "\n" + values.joined(separator: ",\n") + "\n" + String(repeating: "  ", count: indentation)
@@ -126,59 +127,4 @@ public final class StructuredValue: Identifiable, Sendable {
     }
     /// The complete value for reading or copying: strings verbatim, everything else as JSON.
     public var completeText: String { kind == .string ? scalar ?? "" : json() }
-}
-
-extension LogReader {
-    /// The Readable representation of a request: totals, continuity, and the newly introduced messages.
-    static func requestSummary(_ request: [String: Any], continuation: RequestContinuation?) -> String {
-        let messages = request["messages"] as? [[String: Any]] ?? []
-        let retained = continuation?.retainedMessages.flatMap { (0...messages.count).contains($0) ? $0 : nil }
-        var lines = ["Model: \(string(request["model"]).isEmpty ? "Unspecified" : string(request["model"]))"]
-        lines.append(
-            "Messages: \(messages.count) total"
-                + (retained.map { ", \(messages.count - $0) newly introduced, \($0) retained" } ?? ""))
-        lines.append("Available tools: \((request["tools"] as? [Any])?.count ?? 0)")
-        if let continuation { lines += ["", continuation.reason] }
-        if let explanation = continuation?.explanation { lines.append(explanation) }
-        if let retained {
-            let counts = Dictionary(grouping: messages.prefix(retained), by: { $0["role"] as? String ?? "unknown" })
-                .sorted { $0.key < $1.key }.map { "\($0.value.count) \($0.key)" }.joined(separator: " · ")
-            if retained > 0 { lines.append("Retained context: " + counts) }
-            lines += ["", "NEW SINCE THE PRECEDING INFERENCE"]
-            if retained == messages.count { lines.append("No newly introduced messages.") }
-        } else {
-            lines += [
-                "Change comparison unavailable: no unambiguous preceding request.", "", "MESSAGES IN THIS REQUEST"
-            ]
-        }
-        func concise(_ text: String, limit: Int = 420) -> String {
-            let prefix = String(text.prefix(limit))
-            return prefix.split(whereSeparator: \.isWhitespace).joined(separator: " ") + (text.count > limit ? "…" : "")
-        }
-        for index in (retained ?? 0)..<messages.count {
-            let message = messages[index]
-            let role = message["role"] as? String ?? "unknown"
-            let description = role == "tool" ? "tool result" : role + " message"
-            lines.append("[\(index)] \(retained == nil ? "" : "New ")\(description)")
-            let content = string(message["content"])
-            if role == "system" || role == "developer" {
-                lines.append("Instructions · complete text in Structured")
-            } else if !content.isEmpty {
-                lines.append(role == "tool" ? resultSummary(content) : concise(content))
-            }
-            for call in message["tool_calls"] as? [[String: Any]] ?? [] {
-                let function = call["function"] as? [String: Any] ?? [:]
-                let name = string(function["name"]).isEmpty ? "Unnamed tool" : string(function["name"])
-                lines.append(concise(name + "(" + string(function["arguments"]) + ")"))
-            }
-            if content.isEmpty && (message["tool_calls"] as? [Any] ?? []).isEmpty {
-                lines.append("No text content; inspect this message's fields in Structured.")
-            }
-            lines.append("")
-        }
-        lines.append(
-            "Message previews are abbreviated. Structured contains complete values, tool definitions, and every request field."
-        )
-        return lines.joined(separator: "\n")
-    }
 }

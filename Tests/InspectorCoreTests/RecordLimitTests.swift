@@ -19,7 +19,7 @@ final class RecordLimitTests: XCTestCase {
         let block = Data((String(repeating: "x", count: 65535) + "\n").utf8)
         for _ in 0...1024 { try handle.write(contentsOf: block) }
         try handle.close()
-        let size = try LogReader.metadata(url).0
+        let size = try FileIdentity(of: url).size
         XCTAssertThrowsError(try LogReader.load(url)) { error in
             guard case InspectorError.recordTooLarge(let retained) = error else {
                 return XCTFail("Expected typed record limit error")
@@ -37,7 +37,7 @@ final class RecordLimitTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("Previously indexed evidence remains available"))
         }
         XCTAssertEqual(index.bytesRead, bytesRead)
-        XCTAssertEqual(try LogReader.metadata(url).0, size)
+        XCTAssertEqual(try FileIdentity(of: url).size, size)
         let event = try XCTUnwrap(before.turns.flatMap(\.events).first { $0.kind == .request })
         XCTAssertEqual(try LogReader.detail(event, snapshot: before).raw, initial)
     }

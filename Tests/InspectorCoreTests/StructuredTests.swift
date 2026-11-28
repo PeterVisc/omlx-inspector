@@ -24,7 +24,7 @@ final class StructuredTests: XCTestCase {
             "temperature": 0.7, "stream": true, "zero": 0, "one": 1, "null": NSNull(), "emptyArray": [],
             "emptyObject": [:], "escaped/~key": ["x/y": "value"], "unknown": ["custom": [false, 3.25, "hi"]]
         ]
-        let tree = try StructuredValue.parse(LogReader.pretty(object), retainedMessages: 1)
+        let tree = try StructuredValue.parse(JSONText.prettyPrinted(object), retainedMessages: 1)
         let nodes = flatten(tree)
         XCTAssertEqual(nodes.count, Set(nodes.map(\.id)).count)
         XCTAssertEqual(tree.children.first?.key, "messages")
@@ -39,7 +39,7 @@ final class StructuredTests: XCTestCase {
         XCTAssertEqual(nodes.first { $0.id == "/stream" }?.kind, .boolean)
         XCTAssertEqual(nodes.first { $0.id == "/one" }?.kind, .number)
         let reconstructed = try JSONSerialization.jsonObject(with: Data(tree.json().utf8))
-        XCTAssertEqual(LogReader.fingerprint(reconstructed), LogReader.fingerprint(object))
+        XCTAssertEqual(JSONText.fingerprint(reconstructed), JSONText.fingerprint(object))
         for node in nodes {
             XCTAssertNoThrow(
                 try JSONSerialization.jsonObject(with: Data(node.json().utf8), options: [.fragmentsAllowed]))
@@ -62,7 +62,7 @@ final class StructuredTests: XCTestCase {
     func testUnknownComparisonDoesNotMarkMessagesNew() throws {
         let tree = try StructuredValue.parse(#"{"messages":[{"role":"user","content":"Hi"}],"tools":[]}"#)
         XCTAssertFalse(flatten(tree).contains(where: \.isNewMessage))
-        let summary = LogReader.requestSummary(["messages": [["role": "user", "content": "Hi"]]], continuation: nil)
+        let summary = DetailText.request(["messages": [["role": "user", "content": "Hi"]]], continuation: nil)
         XCTAssertTrue(summary.contains("comparison unavailable"))
         XCTAssertFalse(summary.contains("New user"))
     }
@@ -83,7 +83,7 @@ final class StructuredTests: XCTestCase {
                 ]
             ], "tools": [[:], [:]], "custom": "preserved"
         ]
-        let text = LogReader.requestSummary(
+        let text = DetailText.request(
             request,
             continuation: RequestContinuation(
                 reason: "Continuing after terminal result", totalMessages: 4, retainedMessages: 2))
@@ -99,7 +99,7 @@ final class StructuredTests: XCTestCase {
             let tree = try StructuredValue.parse(text)
             let a = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
             let b = try JSONSerialization.jsonObject(with: Data(tree.json().utf8), options: [.fragmentsAllowed])
-            XCTAssertEqual(LogReader.fingerprint(a), LogReader.fingerprint(b))
+            XCTAssertEqual(JSONText.fingerprint(a), JSONText.fingerprint(b))
         }
     }
 }

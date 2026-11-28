@@ -1,6 +1,16 @@
 import Foundation
 import CryptoKit
 
+/// One framed log record: a header line plus any continuation lines, before interpretation.
+struct LogRecord: Sendable {
+    var source: SourceRef
+    var timestamp: String
+    var logger: String
+    var level: String
+    var body: String
+    var context: String = "-"
+}
+
 /// The result of a refresh that found new or changed source content.
 public struct IndexUpdate: Sendable {
     public var snapshot: LogSnapshot
@@ -13,6 +23,9 @@ public struct IndexUpdate: Sendable {
 /// A streaming, in-memory offset index. Source bodies are not retained in the index.
 /// The trailing record is interpreted provisionally and replayed when its boundary grows.
 public struct LogIndex: Sendable {
+    /// The largest single record, in bytes, that will be indexed.
+    static let maximumRecordBytes = 64 * 1024 * 1024
+
     public let url: URL
     /// Total bytes read for the current generation. Lets tests confirm refreshes are incremental.
     public private(set) var bytesRead: UInt64 = 0
@@ -42,8 +55,8 @@ public struct LogIndex: Sendable {
     /// generation. The index is only updated after a complete, successful read, so cancellation
     /// or an error leaves the previous state intact.
     public mutating func refresh() throws -> IndexUpdate? {
-        let (newSize, newInode, newModified) = try LogReader.metadata(url)
-        if hasIndexed, newSize == size, newInode == inode, newModified == modified { return nil }
+        let latest = try FileIdentity(of: url)
+        if hasIndexed, latest.size == size, latest.inode == inode, latest.modified == modified { return nil }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         func read(_ at: UInt64, _ length: Int) throws -> Data {
@@ -52,11 +65,11 @@ public struct LogIndex: Sendable {
         }
         var reason: String?
         if hasIndexed {
-            if newInode != inode {
+            if latest.inode != inode {
                 reason = "Log replaced or rotated. A new source generation was indexed."
-            } else if newSize < size {
+            } else if latest.size < size {
                 reason = "Log truncated. A new source generation was indexed."
-            } else if try newSize == size || read(0, head.count) != head
+            } else if try latest.size == size || read(0, head.count) != head
                 || read(size - UInt64(tail.count), tail.count) != tail
             {
                 reason = "Log rewritten. A new source generation was indexed."
@@ -64,13 +77,13 @@ public struct LogIndex: Sendable {
         }
         // Commit only after a successful complete read; cancellation/errors retain the old index.
         var next = reason == nil ? self : LogIndex(url: url)
-        next.inode = newInode
+        next.inode = latest.inode
         try file.seek(toOffset: next.size)
         var readOffset = next.size
-        while readOffset < newSize {
+        while readOffset < latest.size {
             try autoreleasepool {
                 try Task.checkCancellation()
-                let chunk = try file.read(upToCount: Int(min(65536, newSize - readOffset))) ?? Data()
+                let chunk = try file.read(upToCount: Int(min(65536, latest.size - readOffset))) ?? Data()
                 guard !chunk.isEmpty else {
                     throw InspectorError.sourceChangedWhileIndexing
                 }
@@ -82,14 +95,16 @@ public struct LogIndex: Sendable {
                 }
             }
         }
-        let (afterSize, afterInode, afterModified) = try LogReader.metadata(url)
-        guard afterInode == newInode, afterSize >= newSize, afterSize != newSize || afterModified == newModified else {
+        let after = try FileIdentity(of: url)
+        guard after.inode == latest.inode, after.size >= latest.size,
+            after.size != latest.size || after.modified == latest.modified
+        else {
             throw InspectorError.sourceChangedWhileIndexing
         }
-        next.size = newSize
-        next.modified = newModified
-        next.head = try read(0, Int(min(4096, newSize)))
-        next.tail = try read(newSize - min(4096, newSize), Int(min(4096, newSize)))
+        next.size = latest.size
+        next.modified = latest.modified
+        next.head = try read(0, Int(min(4096, latest.size)))
+        next.tail = try read(latest.size - min(4096, latest.size), Int(min(4096, latest.size)))
         // The open record and any partial line are interpreted provisionally, in copies, so the
         // index itself only ever holds complete records. Copies of `RecordList` share storage.
         var snapshotBuilder = next.builder
@@ -116,7 +131,7 @@ public struct LogIndex: Sendable {
         }
         snapshotBuilder.finish()
         let snapshot = LogSnapshot(
-            url: url, size: newSize, inode: newInode, modified: newModified,
+            url: url, size: latest.size, inode: latest.inode, modified: latest.modified,
             turns: snapshotBuilder.turns,
             recordCount: next.count + (next.current == nil ? 0 : 1) + (next.buffer.isEmpty ? 0 : 1),
             warnings: snapshotBuilder.warnings,
@@ -136,7 +151,7 @@ public struct LogIndex: Sendable {
             used = end + 1
         }
         if used > buffer.startIndex { buffer = Data(buffer[used...]) }
-        guard buffer.count + recordBytes.count <= LogReader.maximumRecord else {
+        guard buffer.count + recordBytes.count <= Self.maximumRecordBytes else {
             throw InspectorError.recordTooLarge(indexedEvidenceAvailable: false)
         }
     }
@@ -145,7 +160,9 @@ public struct LogIndex: Sendable {
     /// anything else continues the open record.
     private mutating func accept(_ data: Data) throws {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
-        if let headerMatch = LogReader.header.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) {
+        if let headerMatch = LogGrammar.headerExpression.firstMatch(
+            in: text, range: NSRange(text.startIndex..., in: text))
+        {
             if var openRecord = current {
                 openRecord.source.digest = SHA256.hash(data: recordBytes).description
                 try builder.consume(openRecord)
@@ -176,7 +193,7 @@ public struct LogIndex: Sendable {
             return
         }
         recordBytes.append(data)
-        guard recordBytes.count <= LogReader.maximumRecord else {
+        guard recordBytes.count <= Self.maximumRecordBytes else {
             throw InspectorError.recordTooLarge(indexedEvidenceAvailable: false)
         }
         offset += UInt64(data.count)

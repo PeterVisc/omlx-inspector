@@ -20,11 +20,11 @@ final class RequestPayloadTests: XCTestCase {
             ]
             let payload = RequestPayload(raw: raw)
             let projected = RequestPayload.Message(raw: try XCTUnwrap(payload.messages?.first))
-            XCTAssertEqual(projected.content, LogReader.string(content))
+            XCTAssertEqual(projected.content, JSONText.displayText(content))
             XCTAssertEqual(projected.role, "user")
             XCTAssertEqual(payload.toolCount, 2)
-            XCTAssertEqual(LogReader.fingerprint(payload.raw), try originalFingerprint(raw))
-            XCTAssertEqual(LogReader.fingerprint(projected.raw), try originalFingerprint(message))
+            XCTAssertEqual(JSONText.fingerprint(payload.raw), try originalFingerprint(raw))
+            XCTAssertEqual(JSONText.fingerprint(projected.raw), try originalFingerprint(message))
             XCTAssertNotNil(payload.raw["future"])
             XCTAssertNotNil(projected.raw["future"])
         }
@@ -58,9 +58,9 @@ final class RequestPayloadTests: XCTestCase {
         let call = try XCTUnwrap(RequestPayload.Message(raw: raw).toolCalls?.first)
         XCTAssertEqual(call.id, "a")
         XCTAssertEqual(call.name, "tool")
-        XCTAssertEqual(call.arguments, LogReader.pretty(["flag": true]))
+        XCTAssertEqual(call.arguments, JSONText.prettyPrinted(["flag": true]))
         XCTAssertNotNil(call.raw["extra"])
         let reordered: [String: Any] = ["tool_calls": raw["tool_calls"]!, "role": "assistant"]
-        XCTAssertEqual(LogReader.fingerprint(raw), LogReader.fingerprint(reordered))
+        XCTAssertEqual(JSONText.fingerprint(raw), JSONText.fingerprint(reordered))
     }
 }
