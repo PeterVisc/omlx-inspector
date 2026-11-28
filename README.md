@@ -80,6 +80,15 @@ Processing stays on your Mac. The app has no network or telemetry component, pri
 - Parsing depends on supported oMLX log syntax. Generated text that perfectly imitates a log header can make record boundaries ambiguous.
 - Export, automatic anomaly detection, and comprehensive accessibility validation are not included.
 
+## Learn more
+
+- [Evidence model](EVIDENCE.md): every inference rule, the evidence it requires, and what happens when that evidence is missing.
+- [Contributing](CONTRIBUTING.md): how this project is maintained, and how to build and test your own copy.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 ## Development checks
 
 Run the core and app regression suites from the repository root:

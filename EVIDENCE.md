@@ -1,6 +1,8 @@
 # Evidence model
 
-The source log is observed evidence. Conversation grouping and associations between records are inferences. Source references retain offsets, lengths and digests; `LogReader.sourceText` rejects evidence whose file identity or record bytes changed. Structured and Source views retain original request fields. Tool results are agent-reported, not independent execution telemetry.
+oMLX Inspector separates what the log shows from what the app infers. This document lists every inference rule: the evidence it requires, what happens when that evidence is missing or ambiguous, and the code that enforces it. When a rule cannot be satisfied, the app leaves records unassociated and says so; it never guesses.
+
+The source log is observed evidence. Conversation grouping and associations between records are inferences. Source references retain offsets, lengths and SHA-256 digests; `LogSnapshot.verifiedText(of:)` rejects evidence whose file identity or record bytes changed. Structured and Source views retain original request fields. Tool results are agent-reported, not independent execution telemetry.
 
 | Rule | Required evidence and conservative fallback | Enforcement |
 | --- | --- | --- |
@@ -18,9 +20,9 @@ The source log is observed evidence. Conversation grouping and associations betw
 | Cancellation proof | Engine abort plus completed scheduler abort or orphan cleanup with the same active UUID. Orphan list count, uniqueness and ID syntax must agree. Deferred abort intent alone is insufficient. | `consumeCancellation` |
 | Cancellation retirement | Remove active UUID once. Retire incoming lifetime only with engine abort evidence, attributed admission, no uncertain completion and positive open count. Never repair an overlapped window. Duplicate/late cleanup cannot retire again. Uncertain cleanup remains diagnostic evidence. | `retireCancelledRequest` |
 | Fresh recovery | Once earlier lifetimes resolve, a later isolated incoming request can establish a new completion window. | `request`, `consumeCompletion`, `retireCancelledRequest` |
-| Timing | Timestamp subtraction returns a signed interval or nil. Metrics and association callers reject negative spans where required. A terminal completion is required for completed turn duration. | `elapsed`, `TurnMetrics` |
+| Timing | Timestamp subtraction returns a signed interval or nil. Metrics and association callers reject negative spans where required. A terminal completion is required for completed turn duration. Log timestamps carry no time-zone offset, so a span that crosses the repeated hour at a daylight-saving change can be off by an hour. | `EvidenceBuilder.elapsedSeconds`, `TurnMetrics` |
 | Clear Display | A presentation boundary hides unchanged old evidence without deleting canonical history; updates and a new source generation remain visible. | `DisplayBoundary`, `Workspace` |
 
-Parsing accepts only supported syntax, but does not add level restrictions where older parsing had none. Grammar extraction must preserve dispatch order. Background notifications and title generation are explicitly labeled inferences. Missing or ambiguous evidence remains unavailable rather than guessed.
+Parsing accepts only supported syntax (`LogGrammar`), but does not add level restrictions where older parsing had none. The order of checks in `EvidenceBuilder.consume` is significant. Background notifications and title generation are explicitly labeled inferences. Missing or ambiguous evidence remains unavailable rather than guessed.
 
 Regression anchors: `InferenceDecisionTests`, `CompletionTests`, `BranchHistoryTests`, `CoreBoundaryTests`, `DisplayBoundaryTests`, `StreamingTests`, and `LongTurnTests`. Update this policy and the relevant tests together when changing an inference rule.
