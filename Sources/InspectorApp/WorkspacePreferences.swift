@@ -10,6 +10,15 @@ enum InspectorMode: String, CaseIterable {
     case readable = "Readable"
     case structured = "Structured"
     case source = "Source"
+
+    /// A one-line description shown under the representation picker.
+    var purpose: String {
+        switch self {
+        case .readable: "Understand · a concise interpretation"
+        case .structured: "Investigate · explore the parsed fields"
+        case .source: "Verify · the original log record"
+        }
+    }
 }
 enum RecordInspectorMode: String, CaseIterable {
     case structured = "Structured"
