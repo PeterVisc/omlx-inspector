@@ -4,6 +4,7 @@ import AppKit
     import InspectorCore
 #endif
 
+/// The paged, filterable list of every framed log record.
 struct LogRecordBrowser: View {
     @Bindable var workspace: Workspace
     @FocusState private var focused: Bool
@@ -122,6 +123,7 @@ struct LogRecordBrowser: View {
     }
 }
 
+/// One record in the Log Records list.
 struct LogRecordRow: View {
     @Environment(\.colorScheme) private var scheme
     let record: IndexedLogRecord
@@ -156,6 +158,7 @@ struct LogRecordRow: View {
     }
 }
 
+/// Structured and Source representations of the selected log record.
 struct LogRecordInspector: View {
     @Bindable var workspace: Workspace
     var body: some View {
@@ -231,6 +234,7 @@ struct LogRecordInspector: View {
     }
 }
 
+/// The search sheet for Log Records mode.
 struct LogRecordSearch: View {
     @Bindable var workspace: Workspace
     @FocusState private var focused: Bool

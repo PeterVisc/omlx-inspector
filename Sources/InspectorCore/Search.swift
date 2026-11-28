@@ -1,5 +1,6 @@
 import Foundation
 
+/// An event that matched a search, with a preview around the first match.
 public struct SearchHit: Identifiable, Sendable {
     public var id: String { event.id }
     public var turnID: String
@@ -7,6 +8,7 @@ public struct SearchHit: Identifiable, Sendable {
     public var event: InspectorEvent
     public var preview: String
 }
+/// Event search results. `limited` is `true` when more matches exist than were returned.
 public struct SearchResults: Sendable {
     public var hits: [SearchHit]
     public var limited: Bool
@@ -22,9 +24,13 @@ public extension LogReader {
                 try Task.checkCancellation()
                 let match: String? = try autoreleasepool {
                     let detail = try detail(event, snapshot: snapshot, includeTree: false)
-                    let text = [event.title, event.toolID ?? "", event.requestID ?? "", detail.structured].joined(separator: "\n")
-                    guard let range = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) else { return nil }
-                    let start = text.index(range.lowerBound, offsetBy: -50, limitedBy: text.startIndex) ?? text.startIndex
+                    let text = [event.title, event.toolID ?? "", event.requestID ?? "", detail.structured].joined(
+                        separator: "\n")
+                    guard let range = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) else {
+                        return nil
+                    }
+                    let start =
+                        text.index(range.lowerBound, offsetBy: -50, limitedBy: text.startIndex) ?? text.startIndex
                     return preview(String(text[start...].prefix(260)), limit: 240)
                 }
                 if let match {
@@ -35,52 +41,81 @@ public extension LogReader {
         }
         return SearchResults(hits: hits, limited: false)
     }
+    /// The "Context & execution" section of a request's Readable representation.
     static func metricsSummary(_ event: InspectorEvent, snapshot: LogSnapshot) -> String {
         guard let metrics = event.metrics else { return "" }
         var lines = ["", "", "CONTEXT & EXECUTION"]
         if let tokens = event.completion?.promptTokens ?? metrics.promptTokens {
-            lines.append("Prompt tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported"); request association inferred")
+            lines.append(
+                "Prompt tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported"); request association inferred"
+            )
             if let priorID = metrics.previousRequest, !metrics.possibleReset,
-               let prior = snapshot.turns.lazy.flatMap(\.events).first(where: { $0.id == priorID })?.metrics?.promptTokens {
+                let prior = snapshot.turns.lazy.flatMap(\.events).first(where: { $0.id == priorID })?.metrics?
+                    .promptTokens
+            {
                 let delta = tokens - prior
                 lines.append("Prompt-token change: \(delta >= 0 ? "+" : "")\(delta.formatted())")
             }
-        } else { lines.append("Prompt-token count unavailable: no unambiguous scheduler association.") }
-        if let tokens = event.completion?.generatedTokens ?? metrics.generatedTokens {
-            lines.append("Generated tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported")")
+        } else {
+            lines.append("Prompt-token count unavailable: no unambiguous scheduler association.")
         }
-        if let duration = metrics.elapsedSeconds { lines.append(String(format: "Scheduler elapsed: %.3f s · added to finished, not server completion duration", duration)) }
+        if let tokens = event.completion?.generatedTokens ?? metrics.generatedTokens {
+            lines.append(
+                "Generated tokens: \(tokens.formatted()) · \(event.completion == nil ? "scheduler-reported" : "completion-reported")"
+            )
+        }
+        if let duration = metrics.elapsedSeconds {
+            lines.append(
+                String(
+                    format: "Scheduler elapsed: %.3f s · added to finished, not server completion duration", duration))
+        }
         if let completion = event.completion {
             lines.append(contentsOf: completionLines(completion))
         } else {
-            lines += ["Finish reason: unavailable · no reliably associated server INFO record",
-                      "Completion status: unverified · scheduler finish or generated output alone does not establish the server finish reason"]
+            lines += [
+                "Finish reason: unavailable · no reliably associated server INFO record",
+                "Completion status: unverified · scheduler finish or generated output alone does not establish the server finish reason"
+            ]
         }
         if metrics.possibleReset {
-            lines.append("Possible history rewrite, context reset, or instruction change. Comparison uses a unique overlapping history with the same latest user message; continuity is NOT established and conversations were not merged.")
+            lines.append(
+                "Possible history rewrite, context reset, or instruction change. Comparison uses a unique overlapping history with the same latest user message; continuity is NOT established and conversations were not merged."
+            )
         }
         if metrics.previousRequest != nil {
-            lines.append(metrics.changedFields.isEmpty ? "Request settings and system instructions unchanged." : "Changed request fields: " + metrics.changedFields.joined(separator: ", "))
+            lines.append(
+                metrics.changedFields.isEmpty
+                    ? "Request settings and system instructions unchanged."
+                    : "Changed request fields: " + metrics.changedFields.joined(separator: ", "))
         }
         return lines.joined(separator: "\n")
     }
 }
 
 extension LogReader {
+    /// Lines describing an associated server completion.
     static func completionLines(_ completion: InferenceCompletion) -> [String] {
-        var lines = [String(format: "Inference duration: %.2f s · server-reported completion duration", completion.duration),
-                     "Finish reason: " + (completion.finishReason ?? "unavailable") + " · server INFO record",
-                     "Completion status: " + completion.status,
-                     completion.association,
-                     "Completion evidence: lines \(completion.source.line)–\(completion.source.endLine) · available in Source → Completion INFO"]
+        var lines = [
+            String(format: "Inference duration: %.2f s · server-reported completion duration", completion.duration),
+            "Finish reason: " + (completion.finishReason ?? "unavailable") + " · server INFO record",
+            "Completion status: " + completion.status,
+            completion.association,
+            "Completion evidence: lines \(completion.source.line)–\(completion.source.endLine) · available in Source → Completion INFO"
+        ]
         if completion.finishReason == "tool_calls" || completion.finishReason == "function_call" {
-            lines.append("Tool execution: not established by this completion; inspect the separately reported tool calls and results.")
+            lines.append(
+                "Tool execution: not established by this completion; inspect the separately reported tool calls and results."
+            )
         }
         return lines
     }
+    /// The "Context & execution" section appended to an output's Readable representation.
     static func completionSummary(_ completion: InferenceCompletion?) -> String {
         guard let completion else { return "" }
-        return "\n\nCONTEXT & EXECUTION\n\n" + (["Prompt tokens: \(completion.promptTokens.formatted()) · completion-reported",
-            "Generated tokens: \(completion.generatedTokens.formatted()) · completion-reported"] + completionLines(completion)).joined(separator: "\n")
+        return "\n\nCONTEXT & EXECUTION\n\n"
+            + ([
+                "Prompt tokens: \(completion.promptTokens.formatted()) · completion-reported",
+                "Generated tokens: \(completion.generatedTokens.formatted()) · completion-reported"
+            ] + completionLines(completion)).joined(separator: "\n")
     }
 }

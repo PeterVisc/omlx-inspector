@@ -61,10 +61,12 @@ extension EvidenceBuilder {
         if let location {
             turns[location.turn].events[location.event].note += " " + explanation
         }
+        // One cleanup record can retire several requests; the request ID keeps event IDs unique.
         diagnostic(
             record, title: "Canceled request cleanup",
             note: explanation
-                + " Engine abort evidence begins at line \(start.line). Source shows the original cleanup record.")
+                + " Engine abort evidence begins at line \(start.line). Source shows the original cleanup record.",
+            discriminator: id)
         if !retired { warn(explanation) }
     }
 }

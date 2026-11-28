@@ -4,6 +4,12 @@ import AppKit
     import InspectorCore
 #endif
 
+/// The application's single source of UI state: the open log, its live monitor, selection,
+/// search, and persisted preferences.
+///
+/// File I/O and parsing run off the main actor (in ``LogSession`` and detached tasks); their
+/// results are applied here. Each long-running task is cancelled before it is replaced, and
+/// results are discarded if their task was cancelled, so stale work never overwrites newer state.
 @MainActor @Observable final class Workspace {
     private let defaults: UserDefaults
 
@@ -67,8 +73,11 @@ import AppKit
         resetDetail()
     }
 
+    /// The most recent complete index of the open log.
     var snapshot: LogSnapshot? { didSet { updateDisplay() } }
+    /// Set by Clear Display; hides activity that existed when it was captured.
     var displayBoundary: DisplayBoundary? { didSet { updateDisplay() } }
+    /// ``snapshot`` with ``displayBoundary`` applied. Views read this one.
     private(set) var displaySnapshot: LogSnapshot?
     private func updateDisplay() {
         displaySnapshot = snapshot.map { displayBoundary?.applying(to: $0) ?? $0 }
@@ -150,12 +159,16 @@ import AppKit
     var mode: InspectorMode { didSet { savePreferences() } }
     private(set) var filter: EventFilter { didSet { savePreferences() } }
     var monitoring: Bool { didSet { savePreferences() } }
+    /// Whether the selection tracks the newest activity. Independent of ``monitoring``.
     var following = false
     var newEvents = 0
     var monitorStatus = ""
     var recoveryNotice: String?
     var rotatedSources: [URL] = []
+    /// A new source generation (after rotation or truncation) waiting for the user to open it
+    /// while they browse the previous one.
     var pendingReplacement: LogSnapshot?
+    /// Outline expansion and selection, remembered per event or record ID.
     var structuredStates: [String: StructuredViewState] = [:]
     var completionSource = false
     var visibleCharacters = 80000
@@ -173,7 +186,7 @@ import AppKit
     private var detailTask: Task<Void, Never>?
     private var monitorTask: Task<Void, Never>?
     private var searchTask: Task<Void, Never>?
-    private var session: LogSession?
+    /// The last selected event in each turn, keyed by turn ID.
     private var remembered: [String: String] = [:]
     private var restored = false
     var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
@@ -247,7 +260,6 @@ import AppKit
         monitorTask?.cancel()
         resetDetail()
         resetSearchState(dismiss: true)
-        searching = false
         loading = true
         error = nil
         following = false
@@ -256,7 +268,6 @@ import AppKit
         monitorStatus = "Indexing…"
         newEvents = 0
         let newSession = LogSession(url: url)
-        session = newSession
         task = Task {
             let start = Date()
             do {

@@ -19,8 +19,8 @@ public struct InferenceCompletion: Sendable, Equatable {
         case "content_filter": "Content filter"
         case "function_call": "Function call"
         case .none: "Finish unavailable"
-        default:
-            finishReason!.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ").capitalized
+        case let reason?:
+            reason.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ").capitalized
         }
     }
     public var status: String {

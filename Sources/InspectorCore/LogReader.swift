@@ -1,6 +1,7 @@
 import Foundation
 import CryptoKit
 
+/// One framed log record: a header line plus any continuation lines, before interpretation.
 struct LogRecord: Sendable {
     var source: SourceRef
     var timestamp: String
@@ -10,18 +11,26 @@ struct LogRecord: Sendable {
     var context: String = "-"
 }
 
+/// Reading, verification, and presentation helpers for oMLX logs.
+///
+/// Indexing itself lives in ``LogIndex``; `LogReader` turns indexed references back into
+/// verified source text and readable detail.
 public enum LogReader {
+    /// The largest single record, in bytes, that will be indexed.
     static let maximumRecord = 64 * 1024 * 1024
+    /// Compiled once; matches the first line of every framed record.
     static let header = try! NSRegularExpression(
         pattern:
             LogGrammar.header.regex!
     )
+    /// The capture groups of the first match of `pattern` in `value`, or `nil` if it does not match.
     static func captures(_ pattern: String, _ value: String) -> [String]? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
             let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))
         else { return nil }
         return (1..<match.numberOfRanges).map { Range(match.range(at: $0), in: value).map { String(value[$0]) } ?? "" }
     }
+    /// Size, inode, and modification date of a regular file.
     static func metadata(_ url: URL) throws -> (UInt64, UInt64, Date) {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular else {
@@ -33,6 +42,7 @@ public enum LogReader {
             attributes[.modificationDate] as? Date ?? .distantPast
         )
     }
+    /// The JSON request body that follows the request separator in an incoming-request record.
     static func json(_ record: LogRecord) throws -> [String: Any] {
         guard let range = record.body.range(of: LogGrammar.requestBodySeparator),
             let object = try JSONSerialization.jsonObject(with: Data(record.body[range.upperBound...].utf8))
@@ -40,6 +50,7 @@ public enum LogReader {
         else { throw InspectorError.invalid("Unsupported request body") }
         return object
     }
+    /// A JSON value as display text: strings verbatim, `null` as empty, everything else pretty-printed.
     static func string(_ value: Any?) -> String {
         guard let value, !(value is NSNull) else { return "" }
         if let text = value as? String { return text }
@@ -53,9 +64,11 @@ public enum LogReader {
         else { return String(describing: value) }
         return String(decoding: data, as: UTF8.self)
     }
+    /// A single-line preview with runs of whitespace collapsed.
     static func preview(_ text: String, limit: Int = 180) -> String {
         String(text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(limit))
     }
+    /// The payload inside an agent's `<untrusted_tool_result>` safety wrapper, or `content` unchanged.
     static func resultPayload(_ content: String) -> String {
         if content.hasPrefix(LogGrammar.resultWrapperOpen),
             let end = content.range(of: LogGrammar.resultWrapperClose, options: .backwards),
@@ -65,6 +78,8 @@ public enum LogReader {
         }
         return content
     }
+    /// A one-line summary of a tool result. Reported failures are labeled, but they are the
+    /// agent's report, not independent evidence.
     static func resultSummary(_ content: String) -> String {
         let payload = resultPayload(content)
         if let result = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any] {
@@ -84,12 +99,14 @@ public enum LogReader {
         }
         return preview(payload)
     }
+    /// Objects with multi-line string values as `key:` blocks; anything else pretty-printed.
     static func readableObject(_ value: Any) -> String {
         guard let entries = value as? [String: Any],
             entries.values.contains(where: { ($0 as? String)?.contains("\n") == true })
         else { return pretty(value) }
         return entries.keys.sorted().map { key in key + ":\n" + string(entries[key]) }.joined(separator: "\n\n")
     }
+    /// `text` with its first `<think>…</think>` block removed.
     static func withoutReasoning(_ text: String) -> String {
         var result = text
         if let start = result.range(of: LogGrammar.reasoningOpen),
@@ -99,16 +116,21 @@ public enum LogReader {
         }
         return result
     }
+    /// A SHA-256 fingerprint of sorted-key JSON. Used to compare message histories, so it must
+    /// always be computed from the original decoded values.
     static func fingerprint(_ value: Any) -> String {
         let data =
             (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])) ?? Data()
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
+    /// Indexes a complete log once, without monitoring.
     public static func load(_ url: URL) throws -> LogSnapshot {
         var index = LogIndex(url: url)
         guard let update = try index.refresh() else { throw InspectorError.invalid("Unable to index source.") }
         return update.snapshot
     }
+    /// Reads a record's bytes from disk, refusing them if the file was replaced or the bytes no
+    /// longer match the digest captured at indexing time.
     static func sourceText(_ source: SourceRef, snapshot: LogSnapshot) throws -> String {
         let (size, inode, modified) = try metadata(snapshot.url)
         guard inode == snapshot.inode, size >= snapshot.size, size != snapshot.size || modified == snapshot.modified
@@ -129,13 +151,17 @@ public enum LogReader {
         }
         return String(decoding: data, as: UTF8.self)
     }
+    /// The Readable, Structured, and Source representations of an event, read and verified from disk.
+    ///
+    /// - Parameter includeTree: Whether to build the ``StructuredValue`` outline. Search skips it.
     public static func detail(_ event: InspectorEvent, snapshot: LogSnapshot, includeTree: Bool = true) throws
         -> EventDetail
     {
         try Task.checkCancellation()
         let raw = try sourceText(event.evidence.source, snapshot: snapshot)
         let completionRaw = try event.completion.map { try sourceText($0.source, snapshot: snapshot) }
-        if let range = raw.range(of: LogGrammar.requestBodySeparator),
+        // Generated text is model output; it may legitimately contain the request separator.
+        if !event.evidence.generated, let range = raw.range(of: LogGrammar.requestBodySeparator),
             let json = try? JSONSerialization.jsonObject(with: Data(raw[range.upperBound...].utf8)),
             let payload = json as? [String: Any]
         {

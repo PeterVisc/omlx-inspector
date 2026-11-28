@@ -20,14 +20,18 @@ public struct DisplayBoundary: Sendable {
     private let generation: String
     private let revisions: [String: Revision]
     private let lastRecord: SourceRef?
+    /// Captures everything currently in `snapshot` as already seen.
     public init(snapshot: LogSnapshot) {
         generation = snapshot.generation
         lastRecord = snapshot.records.last?.source
-        revisions = Dictionary(snapshot.turns.flatMap(\.events).map { ($0.id, Revision($0)) }, uniquingKeysWith: { _, last in last })
+        revisions = Dictionary(
+            snapshot.turns.flatMap(\.events).map { ($0.id, Revision($0)) }, uniquingKeysWith: { _, last in last })
     }
+    /// Whether an event is new or has changed since the boundary was captured.
     public func includes(_ event: InspectorEvent, generation: String) -> Bool {
         self.generation != generation || revisions[event.id] != Revision(event)
     }
+    /// `snapshot` reduced to events and records after the boundary. Turns left empty are removed.
     public func applying(to snapshot: LogSnapshot) -> LogSnapshot {
         var display = snapshot
         display.records = snapshot.records.filter { includes($0, generation: snapshot.generation) }
@@ -38,8 +42,10 @@ public struct DisplayBoundary: Sendable {
         }
         return display
     }
+    /// Whether a record is new, or is the boundary's last record and has since grown.
     public func includes(_ record: IndexedLogRecord, generation: String) -> Bool {
         guard self.generation == generation, let lastRecord else { return true }
-        return record.source.offset > lastRecord.offset || (record.source.offset == lastRecord.offset && record.source != lastRecord)
+        return record.source.offset > lastRecord.offset
+            || (record.source.offset == lastRecord.offset && record.source != lastRecord)
     }
 }

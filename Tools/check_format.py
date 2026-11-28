@@ -1,49 +1,36 @@
 #!/usr/bin/env python3
-"""Lint the adopted formatting scope without rewriting files.
+"""Lint every Swift file in the repository with swift-format, without rewriting.
 
-Legacy files outside this list can be migrated separately. New Swift files must
-be formatted; explicit --base additionally lints changed Swift files in CI.
+The rules live in the repository's `.swift-format` file. To fix reported issues:
+
+    xcrun swift-format format --in-place --recursive Package.swift Sources Tests Tools
 """
 import argparse
-from pathlib import Path
 import subprocess
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ADOPTED = [
-    'Package.swift',
-    'Sources/InspectorCore/EvidenceBuilder.swift',
-    'Sources/InspectorCore/LogReader.swift',
-    'Sources/InspectorCore/LogIndex.swift',
-    'Sources/InspectorCore/Models.swift',
-    'Sources/InspectorCore/LogGrammar.swift',
-    'Sources/InspectorCore/RequestPayload.swift',
-    'Sources/InspectorCore/InferenceCompletion.swift',
-    'Sources/InspectorCore/RequestLifecycle.swift',
-    'Sources/InspectorCore/LogRecords.swift',
-    'Sources/InspectorApp/Workspace.swift',
-    'Sources/InspectorApp/WorkspacePreferences.swift',
-    'Sources/InspectorApp/InspectorApp.swift',
-    'Sources/InspectorApp/LogRecordsView.swift',
-    'Tests/InspectorCoreTests/CoreBoundaryTests.swift',
-    'Tests/InspectorCoreTests/InferenceDecisionTests.swift',
-    'Tests/InspectorCoreTests/LogGrammarTests.swift',
-    'Tests/InspectorCoreTests/RequestPayloadTests.swift',
-    'Tests/InspectorAppTests/WorkspaceTests.swift',
-]
+# Shipped code only; `Docs` holds archived, unbuilt material.
+SCOPE = ['Package.swift', 'Sources', 'Tests', 'Tools']
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--base', help='Git revision to compare with HEAD')
-    args = parser.parse_args()
-    files = set(ADOPTED)
-    if args.base:
-        changed = subprocess.check_output(['git', 'diff', '--name-only', '--diff-filter=ACMR', '-z', args.base, 'HEAD'], cwd=ROOT)
-        files.update(p.decode() for p in changed.split(b'\0') if p.endswith(b'.swift'))
-    untracked = subprocess.check_output(['git', 'ls-files', '--others', '--exclude-standard', '-z'], cwd=ROOT)
-    files.update(p.decode() for p in untracked.split(b'\0') if p.endswith(b'.swift'))
-    paths = sorted(str(ROOT / p) for p in files if (ROOT / p).is_file())
-    subprocess.run(['xcrun', 'swift-format', 'lint', '--strict', *paths], cwd=ROOT, check=True)
+def swift_files() -> list[str]:
+    """Tracked and untracked (but not ignored) Swift files, relative to the root."""
+    output = subprocess.check_output(
+        ['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', *SCOPE], cwd=ROOT)
+    paths = {path.decode() for path in output.split(b'\0') if path.endswith(b'.swift')}
+    return sorted(path for path in paths if (ROOT / path).is_file())
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    # Kept so the existing CI step (`--base <sha>`) still works; every file is linted regardless.
+    parser.add_argument('--base', help=argparse.SUPPRESS)
+    parser.parse_args()
+    paths = swift_files()
+    result = subprocess.run(['xcrun', 'swift-format', 'lint', '--strict', *paths], cwd=ROOT)
+    if result.returncode != 0:
+        raise SystemExit(result.returncode)
     print(f'Formatting passed for {len(paths)} Swift files.')
 
 

@@ -8,7 +8,9 @@ public struct IndexedLogRecord: Identifiable, Sendable, Equatable {
     public let logger: String
     public let level: String
     public let context: String
+    /// A single-line preview of the record's opening text.
     public let summary: String
+    /// The scheduler request UUID named at the start of the record, if any.
     public let requestID: String?
 
     init(_ record: LogRecord) {
@@ -24,17 +26,22 @@ public struct IndexedLogRecord: Identifiable, Sendable, Equatable {
     }
 }
 
+/// A record that matched a search, with a preview around the first match.
 public struct RecordSearchHit: Identifiable, Sendable {
     public var id: String { record.id }
     public let record: IndexedLogRecord
     public let preview: String
 }
+/// Record search results. `limited` is `true` when more matches exist than were returned.
 public struct RecordSearchResults: Sendable {
     public let hits: [RecordSearchHit]
     public let limited: Bool
 }
 
 public extension LogSnapshot {
+    /// The framed record behind an event, found by binary search on source offset.
+    ///
+    /// - Parameter completion: Return the event's associated completion record instead.
     func record(containing event: InspectorEvent, completion: Bool = false) -> IndexedLogRecord? {
         let offset =
             completion ? event.completion?.source.offset ?? event.evidence.source.offset : event.evidence.source.offset
@@ -50,6 +57,7 @@ public extension LogSnapshot {
 }
 
 public extension LogReader {
+    /// The Structured and Source representations of one framed record, verified from disk.
     static func detail(_ record: IndexedLogRecord, snapshot: LogSnapshot) throws -> EventDetail {
         try Task.checkCancellation()
         let raw = try sourceText(record.source, snapshot: snapshot)

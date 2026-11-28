@@ -5,31 +5,47 @@ import CoreFoundation
 /// Scalar strings remain intact; previews never replace the underlying value.
 public final class StructuredValue: Identifiable, Sendable {
     public enum Kind: String, Sendable { case object, array, string, number, boolean, null }
+    /// The node's JSON Pointer path (RFC 6901). The root's is the empty string.
     public let id: String
+    /// The object key or `[index]` under which this node appears.
     public let key: String
+    /// The display label: the key, or a role or tool name for messages and tools.
     public let label: String
     public let kind: Kind
+    /// A short, single-line preview. Never a substitute for the full value.
     public let preview: String
+    /// Whether this is a request message introduced since the preceding inference.
     public let isNewMessage: Bool
     public let children: [StructuredValue]
+    /// The complete scalar value as text; `nil` for containers.
     public let scalar: String?
     private let literal: String?
     public var isContainer: Bool { kind == .object || kind == .array }
 
+    /// Parses JSON text into a tree.
+    ///
+    /// - Parameter retainedMessages: For requests, the number of leading messages carried over
+    ///   from the preceding inference. Later messages are marked as new.
     public static func parse(_ text: String, retainedMessages: Int? = nil) throws -> StructuredValue {
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
         return StructuredValue(object, key: "Root", path: "", retainedMessages: retainedMessages)
     }
-    private init(_ value: Any, key: String, path: String, retainedMessages: Int?, messageIndex: Int? = nil, toolIndex: Int? = nil) {
+    private init(
+        _ value: Any, key: String, path: String, retainedMessages: Int?, messageIndex: Int? = nil, toolIndex: Int? = nil
+    ) {
         self.id = path
         self.key = key
         isNewMessage = messageIndex.map { index in retainedMessages.map { index >= $0 } ?? false } ?? false
         let object = value as? [String: Any]
         if let messageIndex {
             label = "[\(messageIndex)] \(object?["role"] as? String ?? "unknown role")"
-        } else if let toolIndex, let function = object?["function"] as? [String: Any], let name = function["name"] as? String {
+        } else if let toolIndex, let function = object?["function"] as? [String: Any],
+            let name = function["name"] as? String
+        {
             label = "[\(toolIndex)] \(name)"
-        } else { label = key }
+        } else {
+            label = key
+        }
         if let object {
             kind = .object
             scalar = nil
@@ -41,22 +57,26 @@ public final class StructuredValue: Identifiable, Sendable {
             }
             children = keys.map { child in
                 let escaped = child.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
-                return StructuredValue(object[child]!, key: child, path: path + "/" + escaped, retainedMessages: retainedMessages)
+                return StructuredValue(
+                    object[child]!, key: child, path: path + "/" + escaped, retainedMessages: retainedMessages)
             }
             let hint: String
             if messageIndex != nil {
                 let calls = object["tool_calls"] as? [[String: Any]] ?? []
                 let names = calls.compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
                 hint = names.isEmpty ? Self.short(LogReader.string(object["content"])) : names.joined(separator: ", ")
-            } else { hint = "" }
+            } else {
+                hint = ""
+            }
             preview = "\(object.count) field\(object.count == 1 ? "" : "s")" + (hint.isEmpty ? "" : " · " + hint)
         } else if let array = value as? [Any] {
             kind = .array
             scalar = nil
             literal = nil
             children = array.enumerated().map { index, item in
-                StructuredValue(item, key: "[\(index)]", path: path + "/\(index)", retainedMessages: retainedMessages,
-                                messageIndex: path == "/messages" ? index : nil, toolIndex: path == "/tools" ? index : nil)
+                StructuredValue(
+                    item, key: "[\(index)]", path: path + "/\(index)", retainedMessages: retainedMessages,
+                    messageIndex: path == "/messages" ? index : nil, toolIndex: path == "/tools" ? index : nil)
             }
             let noun = path == "/messages" ? "message" : "item"
             preview = "\(array.count) \(noun)\(array.count == 1 ? "" : "s")"
@@ -90,9 +110,11 @@ public final class StructuredValue: Identifiable, Sendable {
         guard !children.isEmpty else { return open + close }
         let padding = String(repeating: "  ", count: indentation + 1)
         let values = children.map { child in
-            padding + (kind == .object ? LogReader.pretty(child.key) + ": " : "") + child.json(indentation: indentation + 1)
+            padding + (kind == .object ? LogReader.pretty(child.key) + ": " : "")
+                + child.json(indentation: indentation + 1)
         }
-        return open + "\n" + values.joined(separator: ",\n") + "\n" + String(repeating: "  ", count: indentation) + close
+        return open + "\n" + values.joined(separator: ",\n") + "\n" + String(repeating: "  ", count: indentation)
+            + close
     }
     /// Resolve saved JSON-pointer identities against a freshly loaded detail tree.
     public func node(at path: String) -> StructuredValue? {
@@ -102,15 +124,19 @@ public final class StructuredValue: Identifiable, Sendable {
         }
         return nil
     }
+    /// The complete value for reading or copying: strings verbatim, everything else as JSON.
     public var completeText: String { kind == .string ? scalar ?? "" : json() }
 }
 
 extension LogReader {
+    /// The Readable representation of a request: totals, continuity, and the newly introduced messages.
     static func requestSummary(_ request: [String: Any], continuation: RequestContinuation?) -> String {
         let messages = request["messages"] as? [[String: Any]] ?? []
         let retained = continuation?.retainedMessages.flatMap { (0...messages.count).contains($0) ? $0 : nil }
         var lines = ["Model: \(string(request["model"]).isEmpty ? "Unspecified" : string(request["model"]))"]
-        lines.append("Messages: \(messages.count) total" + (retained.map { ", \(messages.count - $0) newly introduced, \($0) retained" } ?? ""))
+        lines.append(
+            "Messages: \(messages.count) total"
+                + (retained.map { ", \(messages.count - $0) newly introduced, \($0) retained" } ?? ""))
         lines.append("Available tools: \((request["tools"] as? [Any])?.count ?? 0)")
         if let continuation { lines += ["", continuation.reason] }
         if let explanation = continuation?.explanation { lines.append(explanation) }
@@ -121,7 +147,9 @@ extension LogReader {
             lines += ["", "NEW SINCE THE PRECEDING INFERENCE"]
             if retained == messages.count { lines.append("No newly introduced messages.") }
         } else {
-            lines += ["Change comparison unavailable: no unambiguous preceding request.", "", "MESSAGES IN THIS REQUEST"]
+            lines += [
+                "Change comparison unavailable: no unambiguous preceding request.", "", "MESSAGES IN THIS REQUEST"
+            ]
         }
         func concise(_ text: String, limit: Int = 420) -> String {
             let prefix = String(text.prefix(limit))
@@ -143,10 +171,14 @@ extension LogReader {
                 let name = string(function["name"]).isEmpty ? "Unnamed tool" : string(function["name"])
                 lines.append(concise(name + "(" + string(function["arguments"]) + ")"))
             }
-            if content.isEmpty && (message["tool_calls"] as? [Any] ?? []).isEmpty { lines.append("No text content; inspect this message's fields in Structured.") }
+            if content.isEmpty && (message["tool_calls"] as? [Any] ?? []).isEmpty {
+                lines.append("No text content; inspect this message's fields in Structured.")
+            }
             lines.append("")
         }
-        lines.append("Message previews are abbreviated. Structured contains complete values, tool definitions, and every request field.")
+        lines.append(
+            "Message previews are abbreviated. Structured contains complete values, tool definitions, and every request field."
+        )
         return lines.joined(separator: "\n")
     }
 }

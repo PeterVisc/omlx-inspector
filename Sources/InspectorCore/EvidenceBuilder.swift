@@ -1,6 +1,12 @@
 import Foundation
 import CryptoKit
 
+/// Turns framed log records into conversations, turns, and timeline events.
+///
+/// Records are consumed strictly in source order. Every association between records
+/// (history continuity, scheduler admission, completion) is made only when the evidence is
+/// unambiguous; otherwise the records stay separate and the uncertainty is explained in the
+/// event notes.
 struct EvidenceBuilder: Sendable {
     // Keep compact immutable request checkpoints for branches. Only current heads
     // retain message hashes for possible-reset comparisons, avoiding a full copy
@@ -36,9 +42,14 @@ struct EvidenceBuilder: Sendable {
 
     mutating func warn(_ message: String) { if !warnings.contains(message) { warnings.append(message) } }
 
+    /// Appends an unattributed event to the shared "Log diagnostics" turn.
+    ///
+    /// Pass a `discriminator` when one source record can produce several diagnostics,
+    /// so that every event keeps a unique identifier.
     mutating func diagnostic(
         _ record: LogRecord, title: String,
-        note: String = "Observed log record; not automatically attributed to a user turn."
+        note: String = "Observed log record; not automatically attributed to a user turn.",
+        discriminator: String? = nil
     ) {
         if diagnostics == nil {
             diagnostics = turns.count
@@ -48,10 +59,12 @@ struct EvidenceBuilder: Sendable {
         }
         turns[diagnostics!].events.append(
             InspectorEvent(
-                id: "d\(record.source.offset)", kind: .diagnostic, title: title,
+                id: "d\(record.source.offset)" + (discriminator.map { "-" + $0 } ?? ""), kind: .diagnostic,
+                title: title,
                 summary: LogReader.preview(record.body), timestamp: record.timestamp, note: note,
                 evidence: Evidence(source: record.source)))
     }
+    /// Interprets one complete record. The order of the checks below is significant.
     mutating func consume(_ record: LogRecord) throws {
         try Task.checkCancellation()
         if record.body.hasPrefix(LogGrammar.incompleteRecordPrefix) || record.logger == LogGrammar.unknownLogger {
@@ -523,6 +536,7 @@ struct EvidenceBuilder: Sendable {
         else { return nil }
         return LogGrammar.backgroundProcess.captures(in: content)?.first
     }
+    /// Signed seconds between two log timestamps, or `nil` if either cannot be parsed.
     static func elapsed(_ start: String, _ end: String) -> Double? {
         let format = DateFormatter()
         format.locale = Locale(identifier: "en_US_POSIX")
@@ -530,6 +544,7 @@ struct EvidenceBuilder: Sendable {
         guard let begin = format.date(from: start), let finish = format.date(from: end) else { return nil }
         return finish.timeIntervalSince(begin)
     }
+    /// Final pass after the last record: sorts warnings and annotates calls without a matched result.
     mutating func finish() {
         warnings = Array(Set(warnings)).sorted()
         for turnIndex in turns.indices {

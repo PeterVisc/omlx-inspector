@@ -1,9 +1,12 @@
 import Foundation
 import CryptoKit
 
+/// The result of a refresh that found new or changed source content.
 public struct IndexUpdate: Sendable {
     public var snapshot: LogSnapshot
+    /// `true` when a new source generation was indexed from scratch.
     public var reset: Bool
+    /// A user-facing explanation of why the generation changed.
     public var recovery: String?
 }
 
@@ -11,6 +14,7 @@ public struct IndexUpdate: Sendable {
 /// The trailing record is interpreted provisionally and replayed when its boundary grows.
 public struct LogIndex: Sendable {
     public let url: URL
+    /// Total bytes read for the current generation. Lets tests confirm refreshes are incremental.
     public private(set) var bytesRead: UInt64 = 0
     private var size: UInt64 = 0
     private var inode: UInt64 = 0
@@ -30,6 +34,11 @@ public struct LogIndex: Sendable {
 
     public init(url: URL) { self.url = url }
 
+    /// Reads any new bytes and returns an updated snapshot, or `nil` if the file is unchanged.
+    ///
+    /// Appended data is read incrementally. Replacement, truncation, or rewriting starts a new
+    /// generation. The index is only updated after a complete, successful read, so cancellation
+    /// or an error leaves the previous state intact.
     public mutating func refresh() throws -> IndexUpdate? {
         let (newSize, newInode, newModified) = try LogReader.metadata(url)
         if lastSnapshot != nil, newSize == size, newInode == inode, newModified == modified { return nil }
@@ -93,8 +102,8 @@ public struct LogIndex: Sendable {
                 offset: next.offset, length: next.buffer.count, line: next.line, endLine: next.line,
                 digest: SHA256.hash(data: next.buffer).description)
             let partial = LogRecord(
-                source: ref, timestamp: "", logger: "unknown", level: "WARNING",
-                body: "Incomplete final record at current boundary")
+                source: ref, timestamp: "", logger: LogGrammar.unknownLogger, level: "WARNING",
+                body: LogGrammar.incompleteRecordPrefix + " at current boundary")
             try snapshotBuilder.consume(partial)
             indexedRecords.append(IndexedLogRecord(partial))
         }
@@ -110,6 +119,7 @@ public struct LogIndex: Sendable {
         return IndexUpdate(snapshot: snapshot, reset: reason != nil, recovery: reason)
     }
 
+    /// Buffers raw bytes and hands each complete line to ``accept(_:)``.
     private mutating func append(_ data: Data) throws {
         buffer.append(data)
         var used = buffer.startIndex
@@ -123,6 +133,8 @@ public struct LogIndex: Sendable {
         }
     }
 
+    /// Consumes one complete line: a header starts a new record (closing the previous one),
+    /// anything else continues the open record.
     private mutating func accept(_ data: Data) throws {
         let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .newlines)
         if let headerMatch = LogReader.header.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -137,15 +149,22 @@ public struct LogIndex: Sendable {
             current = LogRecord(
                 source: SourceRef(offset: offset, length: data.count, line: line, endLine: line), timestamp: parts[0],
                 logger: parts[1], level: parts[2], body: parts[4], context: parts[3])
-        } else if var openRecord = current {
-            openRecord.body += "\n" + text
-            openRecord.source.length += data.count
-            openRecord.source.endLine = line
-            current = openRecord
+        } else if current != nil {
+            // Mutate in place. Copying the record out and back would duplicate its
+            // growing body on every continuation line (quadratic for long outputs).
+            current?.body += "\n" + text
+            current?.source.length += data.count
+            current?.source.endLine = line
         } else if !text.isEmpty {
             current = LogRecord(
                 source: SourceRef(offset: offset, length: data.count, line: line, endLine: line), timestamp: "",
-                logger: "unknown", level: "WARNING", body: "Unframed source content\n" + text)
+                logger: LogGrammar.unknownLogger, level: "WARNING", body: "Unframed source content\n" + text)
+        } else {
+            // A blank line before the first record belongs to no record. Keeping it out of
+            // `recordBytes` keeps the digest aligned with the record's source range.
+            offset += UInt64(data.count)
+            line += 1
+            return
         }
         recordBytes.append(data)
         guard recordBytes.count <= LogReader.maximumRecord else {

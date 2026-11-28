@@ -40,6 +40,7 @@ import AppKit
     }
 }
 
+/// The main window: the Executions browser (sidebar, timeline, inspector) or the Log Records browser.
 struct InspectorWindow: View {
     @Bindable var workspace: Workspace
     @FocusState private var timelineFocused: Bool
@@ -547,6 +548,7 @@ struct InspectorWindow: View {
     }
 }
 
+/// One timeline card, with its connector into the enclosing inference cycle.
 struct EventRow: View {
     @Environment(\.colorScheme) private var colorScheme
     let event: InspectorEvent
@@ -629,6 +631,8 @@ struct EventRow: View {
     }
 }
 
+/// A read-only, selectable `NSTextView`. Handles large text far better than SwiftUI `Text`.
+/// Scrolls back to the top only when `identity` changes, not when the same content grows.
 struct NativeText: NSViewRepresentable {
     let text: String
     let identity: String
