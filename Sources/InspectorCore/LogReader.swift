@@ -32,7 +32,7 @@ public enum LogReader {
     static func metadata(_ url: URL) throws -> (UInt64, UInt64, Date) {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard attributes[.type] as? FileAttributeType == .typeRegular else {
-            throw InspectorError.invalid("Choose a regular log file.")
+            throw InspectorError.notRegularFile
         }
         return (
             (attributes[.size] as? NSNumber)?.uint64Value ?? 0,
@@ -45,7 +45,7 @@ public enum LogReader {
         guard let range = record.body.range(of: LogGrammar.requestBodySeparator),
             let object = try JSONSerialization.jsonObject(with: Data(record.body[range.upperBound...].utf8))
                 as? [String: Any]
-        else { throw InspectorError.invalid("Unsupported request body") }
+        else { throw InspectorError.unsupportedRequestBody }
         return object
     }
     /// A JSON value as display text: strings verbatim, `null` as empty, everything else pretty-printed.
@@ -124,7 +124,8 @@ public enum LogReader {
     /// Indexes a complete log once, without monitoring.
     public static func load(_ url: URL) throws -> LogSnapshot {
         var index = LogIndex(url: url)
-        guard let update = try index.refresh() else { throw InspectorError.invalid("Unable to index source.") }
+        // A new index always produces a snapshot; `nil` only means "unchanged since the last refresh".
+        guard let update = try index.refresh() else { throw InspectorError.sourceUnavailable }
         return update.snapshot
     }
     /// Reads a record's bytes from disk, refusing them if the file was replaced or the bytes no
@@ -133,19 +134,17 @@ public enum LogReader {
         let (size, inode, modified) = try metadata(snapshot.url)
         guard inode == snapshot.inode, size >= snapshot.size, size != snapshot.size || modified == snapshot.modified
         else {
-            throw InspectorError.invalid(
-                "The source was replaced, truncated, or rewritten. Reopen the log before inspecting its evidence.")
+            throw InspectorError.sourceReplaced
         }
         let handle = try FileHandle(forReadingFrom: snapshot.url)
         defer { try? handle.close() }
         try handle.seek(toOffset: source.offset)
         let data = try handle.read(upToCount: source.length) ?? Data()
         guard data.count == source.length else {
-            throw InspectorError.invalid("Source content is no longer available. Reopen the log.")
+            throw InspectorError.sourceUnavailable
         }
         guard SHA256.hash(data: data).description == source.digest else {
-            throw InspectorError.invalid(
-                "This source record has changed since the snapshot was opened. Reopen the log.")
+            throw InspectorError.recordChanged
         }
         return String(decoding: data, as: UTF8.self)
     }

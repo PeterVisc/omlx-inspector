@@ -5,7 +5,8 @@ import Darwin
 @main struct LogMetrics {
     static func main() throws {
         guard CommandLine.arguments.count == 2 else {
-            throw InspectorError.invalid("Pass one log path")
+            FileHandle.standardError.write(Data("Usage: log_metrics <path to an oMLX log>\n".utf8))
+            exit(2)
         }
         let start = Date()
         let snapshot = try LogReader.load(URL(fileURLWithPath: CommandLine.arguments[1]))

@@ -72,7 +72,7 @@ public struct LogIndex: Sendable {
                 try Task.checkCancellation()
                 let chunk = try file.read(upToCount: Int(min(65536, newSize - readOffset))) ?? Data()
                 guard !chunk.isEmpty else {
-                    throw InspectorError.invalid("The source changed while indexing. Monitoring will retry.")
+                    throw InspectorError.sourceChangedWhileIndexing
                 }
                 readOffset += UInt64(chunk.count)
                 next.bytesRead += UInt64(chunk.count)
@@ -84,7 +84,7 @@ public struct LogIndex: Sendable {
         }
         let (afterSize, afterInode, afterModified) = try LogReader.metadata(url)
         guard afterInode == newInode, afterSize >= newSize, afterSize != newSize || afterModified == newModified else {
-            throw InspectorError.invalid("The source changed while indexing. Monitoring will retry.")
+            throw InspectorError.sourceChangedWhileIndexing
         }
         next.size = newSize
         next.modified = newModified

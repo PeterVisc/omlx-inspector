@@ -162,17 +162,36 @@ public struct EventDetail: Sendable {
     public var completionRaw: String? = nil
 }
 
-/// Errors reported while indexing or reading a log.
-public enum InspectorError: LocalizedError {
-    /// A user-presentable failure, with its message.
-    case invalid(String)
+/// Errors reported while indexing or reading a log. Descriptions are user-facing.
+public enum InspectorError: LocalizedError, Equatable {
+    /// The chosen item is not a regular file.
+    case notRegularFile
+    /// The file changed while it was being indexed. Monitoring retries on its next pass.
+    case sourceChangedWhileIndexing
+    /// The file was replaced, truncated, or rewritten since the snapshot was taken.
+    case sourceReplaced
+    /// A record's bytes can no longer be read at its recorded position.
+    case sourceUnavailable
+    /// A record's bytes no longer match the digest taken when it was indexed.
+    case recordChanged
+    /// An incoming-request record has no decodable JSON object body.
+    case unsupportedRequestBody
+    /// A request body has no `messages`, or an empty list.
+    case missingMessages
     /// A single record exceeded the safety limit. `indexedEvidenceAvailable` is `true` when
     /// an earlier snapshot of the same log remains usable.
     case recordTooLarge(indexedEvidenceAvailable: Bool)
 
     public var errorDescription: String? {
         switch self {
-        case .invalid(let message): message
+        case .notRegularFile: "Choose a regular log file."
+        case .sourceChangedWhileIndexing: "The source changed while indexing. Monitoring will retry."
+        case .sourceReplaced:
+            "The source was replaced, truncated, or rewritten. Reopen the log before inspecting its evidence."
+        case .sourceUnavailable: "Source content is no longer available. Reopen the log."
+        case .recordChanged: "This source record has changed since the snapshot was opened. Reopen the log."
+        case .unsupportedRequestBody: "Unsupported request body"
+        case .missingMessages: "Missing messages"
         case .recordTooLarge(let available):
             available
                 ? "Monitoring paused: a log record exceeds the 64 MiB safety limit. Previously indexed evidence remains available. The source log is unchanged; choose another log to continue."

@@ -182,7 +182,7 @@ struct EvidenceBuilder: Sendable {
         let request = RequestPayload(raw: try LogReader.json(record))
         let payload = request.raw
         guard let messages = request.messages, !messages.isEmpty else {
-            throw InspectorError.invalid("Missing messages")
+            throw InspectorError.missingMessages
         }
         let hashes = messages.map(LogReader.fingerprint)
         let fields = payload.filter { $0.key != "messages" }.mapValues(LogReader.fingerprint)
