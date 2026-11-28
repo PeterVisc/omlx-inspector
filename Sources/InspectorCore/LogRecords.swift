@@ -2,8 +2,8 @@ import Foundation
 
 /// One framed source record. Full bodies stay on disk and are verified on access.
 public struct IndexedLogRecord: Identifiable, Sendable, Equatable {
-    /// `"l"` followed by the record's source offset; see ``RecordList/index(ofRecordID:)``.
-    public var id: String { "l\(source.offset)" }
+    /// Derived from the source offset; see ``RecordList/index(ofRecordID:)``.
+    public var id: String { Identifiers.record(at: source.offset) }
     public let source: SourceRef
     public let timestamp: String
     public let logger: String

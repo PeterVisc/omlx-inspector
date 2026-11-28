@@ -54,11 +54,13 @@ struct EvidenceBuilder: Sendable {
             diagnostics = turns.count
             turns.append(
                 InspectorTurn(
-                    id: "diagnostics", title: "Log diagnostics", group: 0, observed: record.timestamp, events: []))
+                    id: Identifiers.diagnosticsTurn, title: "Log diagnostics", group: 0, observed: record.timestamp,
+                    events: []))
         }
         turns[diagnostics!].events.append(
             InspectorEvent(
-                id: "d\(record.source.offset)" + (discriminator.map { "-" + $0 } ?? ""), kind: .diagnostic,
+                id: Identifiers.diagnosticEvent(at: record.source.offset, discriminator: discriminator),
+                kind: .diagnostic,
                 title: title,
                 summary: TextPreview.singleLine(record.body), timestamp: record.timestamp, note: note,
                 evidence: Evidence(source: record.source)))
@@ -146,14 +148,15 @@ struct EvidenceBuilder: Sendable {
                 turn = turns.count
                 turns.append(
                     InspectorTurn(
-                        id: "unlinked\(record.source.offset)", title: "Unlinked model output", group: nextGroup,
+                        id: Identifiers.unlinkedOutputTurn(outputAt: record.source.offset),
+                        title: "Unlinked model output", group: nextGroup,
                         observed: record.timestamp, events: []))
                 nextGroup += 1
                 note = "Observed scheduler output. No unambiguous incoming request association is available."
             }
             turns[turn].events.append(
                 InspectorEvent(
-                    id: "o\(record.source.offset)", kind: .output, title: "Generated output",
+                    id: Identifiers.outputEvent(at: record.source.offset), kind: .output, title: "Generated output",
                     summary: TextPreview.singleLine(TextPreview.withoutReasoning(body)), timestamp: record.timestamp,
                     note: note, evidence: Evidence(source: record.source, generated: true), requestID: captures[0]))
             if completionWindow?.schedulerID == captures[0], completionWindow?.finishedAt != nil, active.isEmpty {
@@ -218,7 +221,8 @@ struct EvidenceBuilder: Sendable {
             turn = turns.count
             turns.append(
                 InspectorTurn(
-                    id: "t\(record.source.offset)", title: "Request without a user turn", group: group,
+                    id: Identifiers.turnWithoutUser(requestAt: record.source.offset),
+                    title: "Request without a user turn", group: group,
                     observed: record.timestamp, events: []))
         }
         if request.isSessionTitle {
@@ -239,7 +243,7 @@ struct EvidenceBuilder: Sendable {
             reason: reason, totalMessages: messages.count, retainedMessages: prior.matched == nil ? nil : skip,
             explanation: explanation)
         let event = InspectorEvent(
-            id: "r\(record.source.offset)", kind: .request, title: "Request \(requestNumber)",
+            id: Identifiers.requestEvent(at: record.source.offset), kind: .request, title: "Request \(requestNumber)",
             summary: "\(model) · \(messages.count) messages · \(toolCount) tool definitions",
             timestamp: record.timestamp,
             note:
@@ -325,7 +329,7 @@ struct EvidenceBuilder: Sendable {
                 turn = turns.count
                 turns.append(
                     InspectorTurn(
-                        id: "t\(record.source.offset)-\(index)",
+                        id: Identifiers.userTurn(requestAt: record.source.offset, messageIndex: index),
                         title: title.isEmpty ? "User message without text" : title, group: group,
                         observed: record.timestamp, events: []))
             }
@@ -335,7 +339,7 @@ struct EvidenceBuilder: Sendable {
                 ? "Historical context first seen in this request. Original event time is unavailable."
                 : "First observed in this request's message history; original message time is unavailable. Conversation continuity is inferred from exact history prefixes."
             let ref = Evidence(source: record.source, messageIndex: index)
-            let eventID = "m\(record.source.offset)-\(index)"
+            let eventID = Identifiers.messageEvent(requestAt: record.source.offset, messageIndex: index)
             if role == "user" {
                 turns[turn].events.append(
                     InspectorEvent(
@@ -373,7 +377,9 @@ struct EvidenceBuilder: Sendable {
                     for (callIndex, call) in toolCalls.enumerated() {
                         let callID = call.id
                         let event = InspectorEvent(
-                            id: "\(eventID)c\(callIndex)", kind: .call,
+                            id: Identifiers.callEvent(
+                                requestAt: record.source.offset, messageIndex: index, callIndex: callIndex),
+                            kind: .call,
                             title: call.name,
                             summary: TextPreview.singleLine(call.arguments),
                             timestamp: record.timestamp, note: note + " Structured call reported by the agent.",

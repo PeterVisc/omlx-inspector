@@ -474,15 +474,19 @@ import AppKit
         filter = .all
         enterLiveFollow()
         timelinePage = 0
-        guard
-            let latest = displaySnapshot?.turns.flatMap({ t in t.events.map { (t.id, $0) } }).max(by: { a, b in
-                if a.1.evidence.source.offset == b.1.evidence.source.offset { return a.1.id < b.1.id }
-                return a.1.evidence.source.offset < b.1.evidence.source.offset
-            })
-        else { return }
-        remembered[latest.0] = latest.1.id
-        turnID = latest.0
-        eventID = latest.1.id
+        // The newest event is the last one from the furthest record. One request record yields
+        // several events (the messages it carried, then the request itself), in that order.
+        var latest: (turnID: String, event: InspectorEvent)?
+        for turn in displaySnapshot?.turns ?? [] {
+            for event in turn.events
+            where event.evidence.source.offset >= latest?.event.evidence.source.offset ?? 0 {
+                latest = (turn.id, event)
+            }
+        }
+        guard let latest else { return }
+        remembered[latest.turnID] = latest.event.id
+        turnID = latest.turnID
+        eventID = latest.event.id
         revealPage()
         relatedNavigation += 1
         selectEvent()
