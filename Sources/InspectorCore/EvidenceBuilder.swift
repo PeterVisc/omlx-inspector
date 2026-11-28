@@ -536,12 +536,30 @@ struct EvidenceBuilder: Sendable {
         else { return nil }
         return LogGrammar.backgroundProcess.captures(in: content)?.first
     }
+    /// Parses oMLX log timestamps in the local time zone, as the log writes them.
+    ///
+    /// Creating a `DateFormatter` is expensive and this runs during indexing and view updates,
+    /// so one instance is shared. `DateFormatter` is thread-safe for parsing on Apple platforms
+    /// (macOS 10.9 and later), and this one is never mutated after initialization. The wrapper
+    /// states that explicitly, whether or not the SDK marks `DateFormatter` as `Sendable`.
+    private final class TimestampParser: @unchecked Sendable {
+        private let formatter: DateFormatter
+
+        init() {
+            formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss,SSS"
+        }
+
+        func date(from timestamp: String) -> Date? { formatter.date(from: timestamp) }
+    }
+    private static let timestampParser = TimestampParser()
+
     /// Signed seconds between two log timestamps, or `nil` if either cannot be parsed.
     static func elapsed(_ start: String, _ end: String) -> Double? {
-        let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "yyyy-MM-dd HH:mm:ss,SSS"
-        guard let begin = format.date(from: start), let finish = format.date(from: end) else { return nil }
+        guard let begin = timestampParser.date(from: start), let finish = timestampParser.date(from: end) else {
+            return nil
+        }
         return finish.timeIntervalSince(begin)
     }
     /// Final pass after the last record: sorts warnings and annotates calls without a matched result.
