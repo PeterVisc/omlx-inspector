@@ -18,16 +18,14 @@ struct LogRecord: Sendable {
 public enum LogReader {
     /// The largest single record, in bytes, that will be indexed.
     static let maximumRecord = 64 * 1024 * 1024
-    /// Compiled once; matches the first line of every framed record.
-    static let header = try! NSRegularExpression(
-        pattern:
-            LogGrammar.header.regex!
-    )
-    /// The capture groups of the first match of `pattern` in `value`, or `nil` if it does not match.
-    static func captures(_ pattern: String, _ value: String) -> [String]? {
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-            let match = regex.firstMatch(in: value, range: NSRange(value.startIndex..., in: value))
-        else { return nil }
+    /// Matches the first line of every framed record.
+    static let header = LogGrammar.header.expression!
+    /// The capture groups of the first match of `expression` in `value`, or `nil` if it does not match.
+    /// Groups that did not participate in the match are returned as empty strings.
+    static func captures(_ expression: NSRegularExpression, _ value: String) -> [String]? {
+        guard let match = expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) else {
+            return nil
+        }
         return (1..<match.numberOfRanges).map { Range(match.range(at: $0), in: value).map { String(value[$0]) } ?? "" }
     }
     /// Size, inode, and modification date of a regular file.

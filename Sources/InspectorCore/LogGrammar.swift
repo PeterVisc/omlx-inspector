@@ -5,10 +5,29 @@ import Foundation
 enum LogGrammar {
     struct Pattern: Sendable {
         let id: String
-        var logger: String? = nil
-        var level: String? = nil
-        var prefix: String? = nil
-        var regex: String? = nil
+        let logger: String?
+        let level: String?
+        let prefix: String?
+        /// The regular expression source.
+        let regex: String?
+        /// `regex`, compiled once. Compiling per call dominated per-record parsing cost.
+        let expression: NSRegularExpression?
+
+        init(id: String, logger: String? = nil, level: String? = nil, prefix: String? = nil, regex: String? = nil) {
+            self.id = id
+            self.logger = logger
+            self.level = level
+            self.prefix = prefix
+            self.regex = regex
+            // The patterns are constants; `LogGrammarTests` exercises every one of them.
+            expression = regex.map { source in
+                do {
+                    return try NSRegularExpression(pattern: source)
+                } catch {
+                    preconditionFailure("Invalid log grammar pattern \(id): \(error)")
+                }
+            }
+        }
 
         func captures(in record: LogRecord) -> [String]? {
             guard logger == nil || logger == record.logger,
@@ -18,8 +37,8 @@ enum LogGrammar {
         }
         func captures(in body: String) -> [String]? {
             if let prefix, !body.hasPrefix(prefix) { return nil }
-            if let regex { return LogReader.captures(regex, body) }
-            return []
+            guard let expression else { return [] }
+            return LogReader.captures(expression, body)
         }
         func matches(_ record: LogRecord) -> Bool { captures(in: record) != nil }
     }
