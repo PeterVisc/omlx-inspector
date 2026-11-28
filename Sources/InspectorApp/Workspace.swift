@@ -197,11 +197,13 @@ import AppKit
     var recordText: String { recordMode == .source ? detail?.raw ?? "" : detail?.structured ?? "" }
     private func updateRecords() {
         let records = displaySnapshot?.records ?? RecordList()
+        // The lazy filter stores its closure, so capture the filter values rather than `self`.
+        let level = recordLevel
+        let logger = recordLogger
         // Unfiltered is the common case while following; share the snapshot's storage instead of copying it.
         filteredRecords =
-            recordLevel == .all && recordLogger == .all
-            ? records
-            : RecordList(records.lazy.filter { recordLevel.includes($0.level) && recordLogger.includes($0.logger) })
+            level == .all && logger == .all
+            ? records : RecordList(records.lazy.filter { level.includes($0.level) && logger.includes($0.logger) })
         recordPage = min(recordPage, recordPageCount - 1)
     }
     private func recordFilterChanged() {
