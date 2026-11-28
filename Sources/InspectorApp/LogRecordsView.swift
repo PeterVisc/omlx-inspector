@@ -84,7 +84,7 @@ struct LogRecordBrowser: View {
                     guard direction == .up || direction == .down else { return }
                     let records = workspace.filteredRecords
                     guard !records.isEmpty else { return }
-                    let index = records.firstIndex { $0.id == workspace.recordID } ?? 0
+                    let index = workspace.recordID.flatMap(records.index(ofRecordID:)) ?? 0
                     let next = min(max(index + (direction == .down ? 1 : -1), 0), records.count - 1)
                     workspace.following = false
                     workspace.recordID = records[next].id

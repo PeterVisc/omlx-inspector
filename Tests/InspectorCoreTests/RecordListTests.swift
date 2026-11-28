@@ -44,6 +44,17 @@ final class RecordListTests: XCTestCase {
         XCTAssertEqual(list.firstIndex(atOrAfter: 31), 4)
     }
 
+    func testLookupByRecordID() {
+        let list = RecordList([0, 10, 20].map { record($0) })
+        XCTAssertEqual(list.index(ofRecordID: list[1].id), 1)
+        XCTAssertEqual(list.record(withID: "l20")?.source.offset, 20)
+        XCTAssertNil(list.index(ofRecordID: "l15"))
+        XCTAssertNil(list.index(ofRecordID: "l99"))
+        for invalid in ["", "l", "x10", "l-1", "l1x", "m10"] {
+            XCTAssertNil(list.index(ofRecordID: invalid), invalid)
+        }
+    }
+
     func testSnapshotLoggersIncludeProvisionalRecords() throws {
         let line = { (logger: String, body: String) in "2026-11-26 10:00:00,123 - \(logger) - DEBUG - [-] - \(body)\n" }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("loggers-\(UUID()).log")

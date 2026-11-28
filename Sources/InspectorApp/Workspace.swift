@@ -191,7 +191,7 @@ import AppKit
     private var restored = false
     var turn: InspectorTurn? { snapshot?.turns.first { $0.id == turnID } }
     var event: InspectorEvent? { turn?.events.first { $0.id == eventID } }
-    var selectedRecord: IndexedLogRecord? { snapshot?.records.first { $0.id == recordID } }
+    var selectedRecord: IndexedLogRecord? { recordID.flatMap { snapshot?.records.record(withID: $0) } }
     var recordPageCount: Int { max(1, (filteredRecords.count + pageSize - 1) / pageSize) }
     var pagedRecords: [IndexedLogRecord] { Array(filteredRecords.dropFirst(recordPage * pageSize).prefix(pageSize)) }
     var recordText: String { recordMode == .source ? detail?.raw ?? "" : detail?.structured ?? "" }
@@ -209,7 +209,7 @@ import AppKit
         following = false
         recordPage = 0
         updateRecords()
-        if !filteredRecords.contains(where: { $0.id == recordID }) {
+        if recordID.flatMap(filteredRecords.index(ofRecordID:)) == nil {
             recordID = filteredRecords.first?.id
             if browsingMode == .logRecords { selectRecord() }
         }
@@ -653,7 +653,7 @@ import AppKit
         }
     }
     func revealRecordPage() {
-        if let index = filteredRecords.firstIndex(where: { $0.id == recordID }) {
+        if let index = recordID.flatMap(filteredRecords.index(ofRecordID:)) {
             recordPage = index / pageSize
         } else {
             recordPage = 0

@@ -44,8 +44,22 @@ public struct RecordList: RandomAccessCollection, ExpressibleByArrayLiteral, Equ
         count += 1
     }
 
+    /// The position of the record with the given ``IndexedLogRecord/id``, found by binary search
+    /// on the source offset the ID encodes. `nil` if no such record is in the list.
+    public func index(ofRecordID id: String) -> Int? {
+        guard id.hasPrefix("l"), let offset = UInt64(id.dropFirst()) else { return nil }
+        let index = firstIndex(atOrAfter: offset)
+        return index < count && self[index].source.offset == offset ? index : nil
+    }
+
+    /// The record with the given ``IndexedLogRecord/id``, or `nil` if it is not in the list.
+    public func record(withID id: String) -> IndexedLogRecord? {
+        index(ofRecordID: id).map { self[$0] }
+    }
+
     /// The index of the first record at or after `offset`, assuming records are in source order
-    /// (as they are in every snapshot). Returns `endIndex` if every record starts before it.
+    /// (as they are in every snapshot and every filtered list). Returns `endIndex` if every record
+    /// starts before it.
     func firstIndex(atOrAfter offset: UInt64) -> Int {
         var low = 0
         var high = count
