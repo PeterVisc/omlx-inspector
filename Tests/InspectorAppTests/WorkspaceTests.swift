@@ -6,7 +6,7 @@ import InspectorCore
 
 final class WorkspaceTests: XCTestCase {
     @MainActor private func workspace(_ old: [String: Any] = [:]) -> (Workspace, UserDefaults) {
-        let suite = "local.omlx.inspector.tests.\(UUID().uuidString)"
+        let suite = "io.github.yogivirabhadra.omlx-inspector.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.setPersistentDomain(old, forName: suite)
         addTeardownBlock { UserDefaults().removePersistentDomain(forName: suite) }

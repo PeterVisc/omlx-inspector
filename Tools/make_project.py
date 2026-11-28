@@ -104,7 +104,7 @@ def generate() -> str:
         optimization = '-Onone' if name == 'Debug' else '-O'
         add(number,
             'isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "oMLX Inspector"; '
-            'PRODUCT_BUNDLE_IDENTIFIER = local.omlx.inspector; INFOPLIST_FILE = Resources/Info.plist; '
+            'PRODUCT_BUNDLE_IDENTIFIER = io.github.yogivirabhadra.omlx-inspector; INFOPLIST_FILE = Resources/Info.plist; '
             'CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; ENABLE_HARDENED_RUNTIME = YES; '
             f'SWIFT_OPTIMIZATION_LEVEL = "{optimization}"; SWIFT_STRICT_CONCURRENCY = complete; '
             f'COMBINE_HIDPI_IMAGES = YES; }}; name = {name};')
