@@ -1,339 +1,93 @@
 // !$*UTF8*$!
-{
-	archiveVersion = 1;
-	classes = {
-	};
-	objectVersion = 56;
-	objects = {
-
-/* Begin PBXBuildFile section */
-		000000000000000000000010 /* Resources/AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000009 /* Resources/AppIcon.icns */; };
-		0000000000000000000000C8 /* Sources/InspectorApp/EventInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000064 /* Sources/InspectorApp/EventInspector.swift */; };
-		0000000000000000000000C9 /* Sources/InspectorApp/EventRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000065 /* Sources/InspectorApp/EventRow.swift */; };
-		0000000000000000000000CA /* Sources/InspectorApp/EventSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000066 /* Sources/InspectorApp/EventSearch.swift */; };
-		0000000000000000000000CB /* Sources/InspectorApp/ExecutionSidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000067 /* Sources/InspectorApp/ExecutionSidebar.swift */; };
-		0000000000000000000000CC /* Sources/InspectorApp/ExecutionTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000068 /* Sources/InspectorApp/ExecutionTimeline.swift */; };
-		0000000000000000000000CD /* Sources/InspectorApp/InspectorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000069 /* Sources/InspectorApp/InspectorApp.swift */; };
-		0000000000000000000000CE /* Sources/InspectorApp/InspectorWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006A /* Sources/InspectorApp/InspectorWindow.swift */; };
-		0000000000000000000000CF /* Sources/InspectorApp/LogRecordBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006B /* Sources/InspectorApp/LogRecordBrowser.swift */; };
-		0000000000000000000000D0 /* Sources/InspectorApp/LogRecordInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006C /* Sources/InspectorApp/LogRecordInspector.swift */; };
-		0000000000000000000000D1 /* Sources/InspectorApp/LogRecordSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006D /* Sources/InspectorApp/LogRecordSearch.swift */; };
-		0000000000000000000000D2 /* Sources/InspectorApp/NativeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006E /* Sources/InspectorApp/NativeText.swift */; };
-		0000000000000000000000D3 /* Sources/InspectorApp/StatusBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000006F /* Sources/InspectorApp/StatusBar.swift */; };
-		0000000000000000000000D4 /* Sources/InspectorApp/StructuredInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000070 /* Sources/InspectorApp/StructuredInspector.swift */; };
-		0000000000000000000000D5 /* Sources/InspectorApp/Workspace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000071 /* Sources/InspectorApp/Workspace.swift */; };
-		0000000000000000000000D6 /* Sources/InspectorApp/WorkspacePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000072 /* Sources/InspectorApp/WorkspacePreferences.swift */; };
-		0000000000000000000000D7 /* Sources/InspectorCore/DetailText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000073 /* Sources/InspectorCore/DetailText.swift */; };
-		0000000000000000000000D8 /* Sources/InspectorCore/DisplayBoundary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000074 /* Sources/InspectorCore/DisplayBoundary.swift */; };
-		0000000000000000000000D9 /* Sources/InspectorCore/EvidenceBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000075 /* Sources/InspectorCore/EvidenceBuilder.swift */; };
-		0000000000000000000000DA /* Sources/InspectorCore/Identifiers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000076 /* Sources/InspectorCore/Identifiers.swift */; };
-		0000000000000000000000DB /* Sources/InspectorCore/InferenceCompletion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000077 /* Sources/InspectorCore/InferenceCompletion.swift */; };
-		0000000000000000000000DC /* Sources/InspectorCore/JSONText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000078 /* Sources/InspectorCore/JSONText.swift */; };
-		0000000000000000000000DD /* Sources/InspectorCore/LogGrammar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000079 /* Sources/InspectorCore/LogGrammar.swift */; };
-		0000000000000000000000DE /* Sources/InspectorCore/LogIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007A /* Sources/InspectorCore/LogIndex.swift */; };
-		0000000000000000000000DF /* Sources/InspectorCore/LogReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007B /* Sources/InspectorCore/LogReader.swift */; };
-		0000000000000000000000E0 /* Sources/InspectorCore/LogRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007C /* Sources/InspectorCore/LogRecords.swift */; };
-		0000000000000000000000E1 /* Sources/InspectorCore/LogTimestamp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007D /* Sources/InspectorCore/LogTimestamp.swift */; };
-		0000000000000000000000E2 /* Sources/InspectorCore/Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007E /* Sources/InspectorCore/Models.swift */; };
-		0000000000000000000000E3 /* Sources/InspectorCore/RecordList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00000000000000000000007F /* Sources/InspectorCore/RecordList.swift */; };
-		0000000000000000000000E4 /* Sources/InspectorCore/RequestLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000080 /* Sources/InspectorCore/RequestLifecycle.swift */; };
-		0000000000000000000000E5 /* Sources/InspectorCore/RequestPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000081 /* Sources/InspectorCore/RequestPayload.swift */; };
-		0000000000000000000000E6 /* Sources/InspectorCore/SHA256Hex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000082 /* Sources/InspectorCore/SHA256Hex.swift */; };
-		0000000000000000000000E7 /* Sources/InspectorCore/Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000083 /* Sources/InspectorCore/Search.swift */; };
-		0000000000000000000000E8 /* Sources/InspectorCore/SourceFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000084 /* Sources/InspectorCore/SourceFile.swift */; };
-		0000000000000000000000E9 /* Sources/InspectorCore/StructuredValue.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000085 /* Sources/InspectorCore/StructuredValue.swift */; };
-		0000000000000000000000EA /* Sources/InspectorCore/TextPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000086 /* Sources/InspectorCore/TextPreview.swift */; };
-		0000000000000000000000EB /* Sources/InspectorCore/ToolResultText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000087 /* Sources/InspectorCore/ToolResultText.swift */; };
-		0000000000000000000000EC /* Sources/InspectorCore/TurnMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000088 /* Sources/InspectorCore/TurnMetrics.swift */; };
-/* End PBXBuildFile section */
-
-/* Begin PBXFileReference section */
-		000000000000000000000005 /* oMLX Inspector.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "oMLX Inspector.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		000000000000000000000009 /* Resources/AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Resources/AppIcon.icns; sourceTree = "<group>"; };
-		000000000000000000000064 /* Sources/InspectorApp/EventInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/EventInspector.swift; sourceTree = "<group>"; };
-		000000000000000000000065 /* Sources/InspectorApp/EventRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/EventRow.swift; sourceTree = "<group>"; };
-		000000000000000000000066 /* Sources/InspectorApp/EventSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/EventSearch.swift; sourceTree = "<group>"; };
-		000000000000000000000067 /* Sources/InspectorApp/ExecutionSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/ExecutionSidebar.swift; sourceTree = "<group>"; };
-		000000000000000000000068 /* Sources/InspectorApp/ExecutionTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/ExecutionTimeline.swift; sourceTree = "<group>"; };
-		000000000000000000000069 /* Sources/InspectorApp/InspectorApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/InspectorApp.swift; sourceTree = "<group>"; };
-		00000000000000000000006A /* Sources/InspectorApp/InspectorWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/InspectorWindow.swift; sourceTree = "<group>"; };
-		00000000000000000000006B /* Sources/InspectorApp/LogRecordBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/LogRecordBrowser.swift; sourceTree = "<group>"; };
-		00000000000000000000006C /* Sources/InspectorApp/LogRecordInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/LogRecordInspector.swift; sourceTree = "<group>"; };
-		00000000000000000000006D /* Sources/InspectorApp/LogRecordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/LogRecordSearch.swift; sourceTree = "<group>"; };
-		00000000000000000000006E /* Sources/InspectorApp/NativeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/NativeText.swift; sourceTree = "<group>"; };
-		00000000000000000000006F /* Sources/InspectorApp/StatusBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/StatusBar.swift; sourceTree = "<group>"; };
-		000000000000000000000070 /* Sources/InspectorApp/StructuredInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/StructuredInspector.swift; sourceTree = "<group>"; };
-		000000000000000000000071 /* Sources/InspectorApp/Workspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/Workspace.swift; sourceTree = "<group>"; };
-		000000000000000000000072 /* Sources/InspectorApp/WorkspacePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorApp/WorkspacePreferences.swift; sourceTree = "<group>"; };
-		000000000000000000000073 /* Sources/InspectorCore/DetailText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/DetailText.swift; sourceTree = "<group>"; };
-		000000000000000000000074 /* Sources/InspectorCore/DisplayBoundary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/DisplayBoundary.swift; sourceTree = "<group>"; };
-		000000000000000000000075 /* Sources/InspectorCore/EvidenceBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/EvidenceBuilder.swift; sourceTree = "<group>"; };
-		000000000000000000000076 /* Sources/InspectorCore/Identifiers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/Identifiers.swift; sourceTree = "<group>"; };
-		000000000000000000000077 /* Sources/InspectorCore/InferenceCompletion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/InferenceCompletion.swift; sourceTree = "<group>"; };
-		000000000000000000000078 /* Sources/InspectorCore/JSONText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/JSONText.swift; sourceTree = "<group>"; };
-		000000000000000000000079 /* Sources/InspectorCore/LogGrammar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/LogGrammar.swift; sourceTree = "<group>"; };
-		00000000000000000000007A /* Sources/InspectorCore/LogIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/LogIndex.swift; sourceTree = "<group>"; };
-		00000000000000000000007B /* Sources/InspectorCore/LogReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/LogReader.swift; sourceTree = "<group>"; };
-		00000000000000000000007C /* Sources/InspectorCore/LogRecords.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/LogRecords.swift; sourceTree = "<group>"; };
-		00000000000000000000007D /* Sources/InspectorCore/LogTimestamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/LogTimestamp.swift; sourceTree = "<group>"; };
-		00000000000000000000007E /* Sources/InspectorCore/Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/Models.swift; sourceTree = "<group>"; };
-		00000000000000000000007F /* Sources/InspectorCore/RecordList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/RecordList.swift; sourceTree = "<group>"; };
-		000000000000000000000080 /* Sources/InspectorCore/RequestLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/RequestLifecycle.swift; sourceTree = "<group>"; };
-		000000000000000000000081 /* Sources/InspectorCore/RequestPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/RequestPayload.swift; sourceTree = "<group>"; };
-		000000000000000000000082 /* Sources/InspectorCore/SHA256Hex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/SHA256Hex.swift; sourceTree = "<group>"; };
-		000000000000000000000083 /* Sources/InspectorCore/Search.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/Search.swift; sourceTree = "<group>"; };
-		000000000000000000000084 /* Sources/InspectorCore/SourceFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/SourceFile.swift; sourceTree = "<group>"; };
-		000000000000000000000085 /* Sources/InspectorCore/StructuredValue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/StructuredValue.swift; sourceTree = "<group>"; };
-		000000000000000000000086 /* Sources/InspectorCore/TextPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/TextPreview.swift; sourceTree = "<group>"; };
-		000000000000000000000087 /* Sources/InspectorCore/ToolResultText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/ToolResultText.swift; sourceTree = "<group>"; };
-		000000000000000000000088 /* Sources/InspectorCore/TurnMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/InspectorCore/TurnMetrics.swift; sourceTree = "<group>"; };
-/* End PBXFileReference section */
-
-/* Begin PBXFrameworksBuildPhase section */
-		000000000000000000000007 /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXFrameworksBuildPhase section */
-
-/* Begin PBXGroup section */
-		000000000000000000000002 = {
-			isa = PBXGroup;
-			children = (
-				000000000000000000000064 /* Sources/InspectorApp/EventInspector.swift */,
-				000000000000000000000065 /* Sources/InspectorApp/EventRow.swift */,
-				000000000000000000000066 /* Sources/InspectorApp/EventSearch.swift */,
-				000000000000000000000067 /* Sources/InspectorApp/ExecutionSidebar.swift */,
-				000000000000000000000068 /* Sources/InspectorApp/ExecutionTimeline.swift */,
-				000000000000000000000069 /* Sources/InspectorApp/InspectorApp.swift */,
-				00000000000000000000006A /* Sources/InspectorApp/InspectorWindow.swift */,
-				00000000000000000000006B /* Sources/InspectorApp/LogRecordBrowser.swift */,
-				00000000000000000000006C /* Sources/InspectorApp/LogRecordInspector.swift */,
-				00000000000000000000006D /* Sources/InspectorApp/LogRecordSearch.swift */,
-				00000000000000000000006E /* Sources/InspectorApp/NativeText.swift */,
-				00000000000000000000006F /* Sources/InspectorApp/StatusBar.swift */,
-				000000000000000000000070 /* Sources/InspectorApp/StructuredInspector.swift */,
-				000000000000000000000071 /* Sources/InspectorApp/Workspace.swift */,
-				000000000000000000000072 /* Sources/InspectorApp/WorkspacePreferences.swift */,
-				000000000000000000000073 /* Sources/InspectorCore/DetailText.swift */,
-				000000000000000000000074 /* Sources/InspectorCore/DisplayBoundary.swift */,
-				000000000000000000000075 /* Sources/InspectorCore/EvidenceBuilder.swift */,
-				000000000000000000000076 /* Sources/InspectorCore/Identifiers.swift */,
-				000000000000000000000077 /* Sources/InspectorCore/InferenceCompletion.swift */,
-				000000000000000000000078 /* Sources/InspectorCore/JSONText.swift */,
-				000000000000000000000079 /* Sources/InspectorCore/LogGrammar.swift */,
-				00000000000000000000007A /* Sources/InspectorCore/LogIndex.swift */,
-				00000000000000000000007B /* Sources/InspectorCore/LogReader.swift */,
-				00000000000000000000007C /* Sources/InspectorCore/LogRecords.swift */,
-				00000000000000000000007D /* Sources/InspectorCore/LogTimestamp.swift */,
-				00000000000000000000007E /* Sources/InspectorCore/Models.swift */,
-				00000000000000000000007F /* Sources/InspectorCore/RecordList.swift */,
-				000000000000000000000080 /* Sources/InspectorCore/RequestLifecycle.swift */,
-				000000000000000000000081 /* Sources/InspectorCore/RequestPayload.swift */,
-				000000000000000000000082 /* Sources/InspectorCore/SHA256Hex.swift */,
-				000000000000000000000083 /* Sources/InspectorCore/Search.swift */,
-				000000000000000000000084 /* Sources/InspectorCore/SourceFile.swift */,
-				000000000000000000000085 /* Sources/InspectorCore/StructuredValue.swift */,
-				000000000000000000000086 /* Sources/InspectorCore/TextPreview.swift */,
-				000000000000000000000087 /* Sources/InspectorCore/ToolResultText.swift */,
-				000000000000000000000088 /* Sources/InspectorCore/TurnMetrics.swift */,
-				000000000000000000000009 /* Resources/AppIcon.icns */,
-				000000000000000000000003 /* Products */,
-			);
-			sourceTree = "<group>";
-		};
-		000000000000000000000003 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				000000000000000000000005 /* oMLX Inspector.app */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-/* End PBXGroup section */
-
-/* Begin PBXNativeTarget section */
-		000000000000000000000004 /* oMLX Inspector */ = {
-			isa = PBXNativeTarget;
-			buildConfigurationList = 00000000000000000000000B /* Build configuration list for PBXNativeTarget "oMLX Inspector" */;
-			buildPhases = (
-				000000000000000000000006 /* Sources */,
-				000000000000000000000007 /* Frameworks */,
-				000000000000000000000008 /* Resources */,
-			);
-			buildRules = (
-			);
-			dependencies = (
-			);
-			name = "oMLX Inspector";
-			productName = "oMLX Inspector";
-			productReference = 000000000000000000000005 /* oMLX Inspector.app */;
-			productType = "com.apple.product-type.application";
-		};
-/* End PBXNativeTarget section */
-
-/* Begin PBXProject section */
-		000000000000000000000001 /* Project object */ = {
-			isa = PBXProject;
-			attributes = {
-				LastUpgradeCheck = 2720;
-			};
-			buildConfigurationList = 00000000000000000000000A /* Build configuration list for PBXProject "oMLX Inspector" */;
-			compatibilityVersion = "Xcode 14.0";
-			developmentRegion = en;
-			hasScannedForEncodings = 0;
-			knownRegions = (
-				en,
-				Base,
-			);
-			mainGroup = 000000000000000000000002;
-			productRefGroup = 000000000000000000000003 /* Products */;
-			projectDirPath = "";
-			projectRoot = "";
-			targets = (
-				000000000000000000000004 /* oMLX Inspector */,
-			);
-		};
-/* End PBXProject section */
-
-/* Begin PBXResourcesBuildPhase section */
-		000000000000000000000008 /* Resources */ = {
-			isa = PBXResourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				000000000000000000000010 /* Resources/AppIcon.icns in Resources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXSourcesBuildPhase section */
-		000000000000000000000006 /* Sources */ = {
-			isa = PBXSourcesBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				0000000000000000000000C8 /* Sources/InspectorApp/EventInspector.swift in Sources */,
-				0000000000000000000000C9 /* Sources/InspectorApp/EventRow.swift in Sources */,
-				0000000000000000000000CA /* Sources/InspectorApp/EventSearch.swift in Sources */,
-				0000000000000000000000CB /* Sources/InspectorApp/ExecutionSidebar.swift in Sources */,
-				0000000000000000000000CC /* Sources/InspectorApp/ExecutionTimeline.swift in Sources */,
-				0000000000000000000000CD /* Sources/InspectorApp/InspectorApp.swift in Sources */,
-				0000000000000000000000CE /* Sources/InspectorApp/InspectorWindow.swift in Sources */,
-				0000000000000000000000CF /* Sources/InspectorApp/LogRecordBrowser.swift in Sources */,
-				0000000000000000000000D0 /* Sources/InspectorApp/LogRecordInspector.swift in Sources */,
-				0000000000000000000000D1 /* Sources/InspectorApp/LogRecordSearch.swift in Sources */,
-				0000000000000000000000D2 /* Sources/InspectorApp/NativeText.swift in Sources */,
-				0000000000000000000000D3 /* Sources/InspectorApp/StatusBar.swift in Sources */,
-				0000000000000000000000D4 /* Sources/InspectorApp/StructuredInspector.swift in Sources */,
-				0000000000000000000000D5 /* Sources/InspectorApp/Workspace.swift in Sources */,
-				0000000000000000000000D6 /* Sources/InspectorApp/WorkspacePreferences.swift in Sources */,
-				0000000000000000000000D7 /* Sources/InspectorCore/DetailText.swift in Sources */,
-				0000000000000000000000D8 /* Sources/InspectorCore/DisplayBoundary.swift in Sources */,
-				0000000000000000000000D9 /* Sources/InspectorCore/EvidenceBuilder.swift in Sources */,
-				0000000000000000000000DA /* Sources/InspectorCore/Identifiers.swift in Sources */,
-				0000000000000000000000DB /* Sources/InspectorCore/InferenceCompletion.swift in Sources */,
-				0000000000000000000000DC /* Sources/InspectorCore/JSONText.swift in Sources */,
-				0000000000000000000000DD /* Sources/InspectorCore/LogGrammar.swift in Sources */,
-				0000000000000000000000DE /* Sources/InspectorCore/LogIndex.swift in Sources */,
-				0000000000000000000000DF /* Sources/InspectorCore/LogReader.swift in Sources */,
-				0000000000000000000000E0 /* Sources/InspectorCore/LogRecords.swift in Sources */,
-				0000000000000000000000E1 /* Sources/InspectorCore/LogTimestamp.swift in Sources */,
-				0000000000000000000000E2 /* Sources/InspectorCore/Models.swift in Sources */,
-				0000000000000000000000E3 /* Sources/InspectorCore/RecordList.swift in Sources */,
-				0000000000000000000000E4 /* Sources/InspectorCore/RequestLifecycle.swift in Sources */,
-				0000000000000000000000E5 /* Sources/InspectorCore/RequestPayload.swift in Sources */,
-				0000000000000000000000E6 /* Sources/InspectorCore/SHA256Hex.swift in Sources */,
-				0000000000000000000000E7 /* Sources/InspectorCore/Search.swift in Sources */,
-				0000000000000000000000E8 /* Sources/InspectorCore/SourceFile.swift in Sources */,
-				0000000000000000000000E9 /* Sources/InspectorCore/StructuredValue.swift in Sources */,
-				0000000000000000000000EA /* Sources/InspectorCore/TextPreview.swift in Sources */,
-				0000000000000000000000EB /* Sources/InspectorCore/ToolResultText.swift in Sources */,
-				0000000000000000000000EC /* Sources/InspectorCore/TurnMetrics.swift in Sources */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-/* End PBXSourcesBuildPhase section */
-
-/* Begin XCBuildConfiguration section */
-		00000000000000000000000C /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				SDKROOT = macosx;
-				SWIFT_VERSION = 6.0;
-			};
-			name = Debug;
-		};
-		00000000000000000000000D /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CLANG_ENABLE_MODULES = YES;
-				MACOSX_DEPLOYMENT_TARGET = 27.0;
-				SDKROOT = macosx;
-				SWIFT_VERSION = 6.0;
-			};
-			name = Release;
-		};
-		00000000000000000000000E /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
-				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
-				INFOPLIST_FILE = Resources/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.yogivirabhadra.omlx-inspector";
-				PRODUCT_NAME = "oMLX Inspector";
-				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
-				SWIFT_STRICT_CONCURRENCY = complete;
-				SWIFT_STRICT_MEMORY_SAFETY = YES;
-			};
-			name = Debug;
-		};
-		00000000000000000000000F /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				CODE_SIGN_IDENTITY = "-";
-				CODE_SIGN_STYLE = Manual;
-				COMBINE_HIDPI_IMAGES = YES;
-				ENABLE_HARDENED_RUNTIME = YES;
-				GCC_TREAT_WARNINGS_AS_ERRORS = YES;
-				INFOPLIST_FILE = Resources/Info.plist;
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.yogivirabhadra.omlx-inspector";
-				PRODUCT_NAME = "oMLX Inspector";
-				SWIFT_OPTIMIZATION_LEVEL = "-O";
-				SWIFT_STRICT_CONCURRENCY = complete;
-				SWIFT_STRICT_MEMORY_SAFETY = YES;
-			};
-			name = Release;
-		};
-/* End XCBuildConfiguration section */
-
-/* Begin XCConfigurationList section */
-		00000000000000000000000A /* Build configuration list for PBXProject "oMLX Inspector" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				00000000000000000000000C /* Debug */,
-				00000000000000000000000D /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-		00000000000000000000000B /* Build configuration list for PBXNativeTarget "oMLX Inspector" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				00000000000000000000000E /* Debug */,
-				00000000000000000000000F /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
-/* End XCConfigurationList section */
-	};
-	rootObject = 000000000000000000000001 /* Project object */;
-}
+{ archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+000000000000000000000064 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/EventInspector.swift"; sourceTree = "<group>"; };
+0000000000000000000000C8 = { isa = PBXBuildFile; fileRef = 000000000000000000000064; };
+000000000000000000000065 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/EventRow.swift"; sourceTree = "<group>"; };
+0000000000000000000000C9 = { isa = PBXBuildFile; fileRef = 000000000000000000000065; };
+000000000000000000000066 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/EventSearch.swift"; sourceTree = "<group>"; };
+0000000000000000000000CA = { isa = PBXBuildFile; fileRef = 000000000000000000000066; };
+000000000000000000000067 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/ExecutionSidebar.swift"; sourceTree = "<group>"; };
+0000000000000000000000CB = { isa = PBXBuildFile; fileRef = 000000000000000000000067; };
+000000000000000000000068 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/ExecutionTimeline.swift"; sourceTree = "<group>"; };
+0000000000000000000000CC = { isa = PBXBuildFile; fileRef = 000000000000000000000068; };
+000000000000000000000069 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/InspectorApp.swift"; sourceTree = "<group>"; };
+0000000000000000000000CD = { isa = PBXBuildFile; fileRef = 000000000000000000000069; };
+00000000000000000000006A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/InspectorWindow.swift"; sourceTree = "<group>"; };
+0000000000000000000000CE = { isa = PBXBuildFile; fileRef = 00000000000000000000006A; };
+00000000000000000000006B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/LogRecordBrowser.swift"; sourceTree = "<group>"; };
+0000000000000000000000CF = { isa = PBXBuildFile; fileRef = 00000000000000000000006B; };
+00000000000000000000006C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/LogRecordInspector.swift"; sourceTree = "<group>"; };
+0000000000000000000000D0 = { isa = PBXBuildFile; fileRef = 00000000000000000000006C; };
+00000000000000000000006D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/LogRecordSearch.swift"; sourceTree = "<group>"; };
+0000000000000000000000D1 = { isa = PBXBuildFile; fileRef = 00000000000000000000006D; };
+00000000000000000000006E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/NativeText.swift"; sourceTree = "<group>"; };
+0000000000000000000000D2 = { isa = PBXBuildFile; fileRef = 00000000000000000000006E; };
+00000000000000000000006F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/StatusBar.swift"; sourceTree = "<group>"; };
+0000000000000000000000D3 = { isa = PBXBuildFile; fileRef = 00000000000000000000006F; };
+000000000000000000000070 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/StructuredInspector.swift"; sourceTree = "<group>"; };
+0000000000000000000000D4 = { isa = PBXBuildFile; fileRef = 000000000000000000000070; };
+000000000000000000000071 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/Workspace.swift"; sourceTree = "<group>"; };
+0000000000000000000000D5 = { isa = PBXBuildFile; fileRef = 000000000000000000000071; };
+000000000000000000000072 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorApp/WorkspacePreferences.swift"; sourceTree = "<group>"; };
+0000000000000000000000D6 = { isa = PBXBuildFile; fileRef = 000000000000000000000072; };
+000000000000000000000073 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/DetailText.swift"; sourceTree = "<group>"; };
+0000000000000000000000D7 = { isa = PBXBuildFile; fileRef = 000000000000000000000073; };
+000000000000000000000074 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/DisplayBoundary.swift"; sourceTree = "<group>"; };
+0000000000000000000000D8 = { isa = PBXBuildFile; fileRef = 000000000000000000000074; };
+000000000000000000000075 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/EvidenceBuilder.swift"; sourceTree = "<group>"; };
+0000000000000000000000D9 = { isa = PBXBuildFile; fileRef = 000000000000000000000075; };
+000000000000000000000076 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/Identifiers.swift"; sourceTree = "<group>"; };
+0000000000000000000000DA = { isa = PBXBuildFile; fileRef = 000000000000000000000076; };
+000000000000000000000077 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/InferenceCompletion.swift"; sourceTree = "<group>"; };
+0000000000000000000000DB = { isa = PBXBuildFile; fileRef = 000000000000000000000077; };
+000000000000000000000078 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/JSONText.swift"; sourceTree = "<group>"; };
+0000000000000000000000DC = { isa = PBXBuildFile; fileRef = 000000000000000000000078; };
+000000000000000000000079 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/LogGrammar.swift"; sourceTree = "<group>"; };
+0000000000000000000000DD = { isa = PBXBuildFile; fileRef = 000000000000000000000079; };
+00000000000000000000007A = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/LogIndex.swift"; sourceTree = "<group>"; };
+0000000000000000000000DE = { isa = PBXBuildFile; fileRef = 00000000000000000000007A; };
+00000000000000000000007B = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/LogReader.swift"; sourceTree = "<group>"; };
+0000000000000000000000DF = { isa = PBXBuildFile; fileRef = 00000000000000000000007B; };
+00000000000000000000007C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/LogRecords.swift"; sourceTree = "<group>"; };
+0000000000000000000000E0 = { isa = PBXBuildFile; fileRef = 00000000000000000000007C; };
+00000000000000000000007D = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/LogTimestamp.swift"; sourceTree = "<group>"; };
+0000000000000000000000E1 = { isa = PBXBuildFile; fileRef = 00000000000000000000007D; };
+00000000000000000000007E = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/Models.swift"; sourceTree = "<group>"; };
+0000000000000000000000E2 = { isa = PBXBuildFile; fileRef = 00000000000000000000007E; };
+00000000000000000000007F = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/RecordList.swift"; sourceTree = "<group>"; };
+0000000000000000000000E3 = { isa = PBXBuildFile; fileRef = 00000000000000000000007F; };
+000000000000000000000080 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/RequestLifecycle.swift"; sourceTree = "<group>"; };
+0000000000000000000000E4 = { isa = PBXBuildFile; fileRef = 000000000000000000000080; };
+000000000000000000000081 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/RequestPayload.swift"; sourceTree = "<group>"; };
+0000000000000000000000E5 = { isa = PBXBuildFile; fileRef = 000000000000000000000081; };
+000000000000000000000082 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/SHA256Hex.swift"; sourceTree = "<group>"; };
+0000000000000000000000E6 = { isa = PBXBuildFile; fileRef = 000000000000000000000082; };
+000000000000000000000083 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/Search.swift"; sourceTree = "<group>"; };
+0000000000000000000000E7 = { isa = PBXBuildFile; fileRef = 000000000000000000000083; };
+000000000000000000000084 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/SourceFile.swift"; sourceTree = "<group>"; };
+0000000000000000000000E8 = { isa = PBXBuildFile; fileRef = 000000000000000000000084; };
+000000000000000000000085 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/StructuredValue.swift"; sourceTree = "<group>"; };
+0000000000000000000000E9 = { isa = PBXBuildFile; fileRef = 000000000000000000000085; };
+000000000000000000000086 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/TextPreview.swift"; sourceTree = "<group>"; };
+0000000000000000000000EA = { isa = PBXBuildFile; fileRef = 000000000000000000000086; };
+000000000000000000000087 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/ToolResultText.swift"; sourceTree = "<group>"; };
+0000000000000000000000EB = { isa = PBXBuildFile; fileRef = 000000000000000000000087; };
+000000000000000000000088 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/InspectorCore/TurnMetrics.swift"; sourceTree = "<group>"; };
+0000000000000000000000EC = { isa = PBXBuildFile; fileRef = 000000000000000000000088; };
+000000000000000000000001 = { isa = PBXProject; attributes = { LastUpgradeCheck = 2720; }; buildConfigurationList = 00000000000000000000000A; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = 000000000000000000000002; productRefGroup = 000000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000004); };
+000000000000000000000002 = { isa = PBXGroup; children = (000000000000000000000064,000000000000000000000065,000000000000000000000066,000000000000000000000067,000000000000000000000068,000000000000000000000069,00000000000000000000006A,00000000000000000000006B,00000000000000000000006C,00000000000000000000006D,00000000000000000000006E,00000000000000000000006F,000000000000000000000070,000000000000000000000071,000000000000000000000072,000000000000000000000073,000000000000000000000074,000000000000000000000075,000000000000000000000076,000000000000000000000077,000000000000000000000078,000000000000000000000079,00000000000000000000007A,00000000000000000000007B,00000000000000000000007C,00000000000000000000007D,00000000000000000000007E,00000000000000000000007F,000000000000000000000080,000000000000000000000081,000000000000000000000082,000000000000000000000083,000000000000000000000084,000000000000000000000085,000000000000000000000086,000000000000000000000087,000000000000000000000088, 000000000000000000000009, 000000000000000000000003); sourceTree = "<group>"; };
+000000000000000000000003 = { isa = PBXGroup; children = (000000000000000000000005); name = Products; sourceTree = "<group>"; };
+000000000000000000000004 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000B; buildPhases = (000000000000000000000006, 000000000000000000000007, 000000000000000000000008); buildRules = (); dependencies = (); name = "oMLX Inspector"; productName = "oMLX Inspector"; productReference = 000000000000000000000005; productType = "com.apple.product-type.application"; };
+000000000000000000000005 = { isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "oMLX Inspector.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+000000000000000000000006 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (0000000000000000000000C8,0000000000000000000000C9,0000000000000000000000CA,0000000000000000000000CB,0000000000000000000000CC,0000000000000000000000CD,0000000000000000000000CE,0000000000000000000000CF,0000000000000000000000D0,0000000000000000000000D1,0000000000000000000000D2,0000000000000000000000D3,0000000000000000000000D4,0000000000000000000000D5,0000000000000000000000D6,0000000000000000000000D7,0000000000000000000000D8,0000000000000000000000D9,0000000000000000000000DA,0000000000000000000000DB,0000000000000000000000DC,0000000000000000000000DD,0000000000000000000000DE,0000000000000000000000DF,0000000000000000000000E0,0000000000000000000000E1,0000000000000000000000E2,0000000000000000000000E3,0000000000000000000000E4,0000000000000000000000E5,0000000000000000000000E6,0000000000000000000000E7,0000000000000000000000E8,0000000000000000000000E9,0000000000000000000000EA,0000000000000000000000EB,0000000000000000000000EC); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000007 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000010); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000009 = { isa = PBXFileReference; lastKnownFileType = image.icns; path = Resources/AppIcon.icns; sourceTree = "<group>"; };
+000000000000000000000010 = { isa = PBXBuildFile; fileRef = 000000000000000000000009; };
+00000000000000000000000A = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000C,00000000000000000000000D); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+00000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000E,00000000000000000000000F); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+00000000000000000000000C = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 27.0; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; }; name = Debug; };
+00000000000000000000000D = { isa = XCBuildConfiguration; buildSettings = { SDKROOT = macosx; MACOSX_DEPLOYMENT_TARGET = 27.0; SWIFT_VERSION = 6.0; CLANG_ENABLE_MODULES = YES; }; name = Release; };
+00000000000000000000000E = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "oMLX Inspector"; PRODUCT_BUNDLE_IDENTIFIER = io.github.yogivirabhadra.omlx-inspector; INFOPLIST_FILE = Resources/Info.plist; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; ENABLE_HARDENED_RUNTIME = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_STRICT_MEMORY_SAFETY = YES; GCC_TREAT_WARNINGS_AS_ERRORS = YES; COMBINE_HIDPI_IMAGES = YES; }; name = Debug; };
+00000000000000000000000F = { isa = XCBuildConfiguration; buildSettings = { PRODUCT_NAME = "oMLX Inspector"; PRODUCT_BUNDLE_IDENTIFIER = io.github.yogivirabhadra.omlx-inspector; INFOPLIST_FILE = Resources/Info.plist; CODE_SIGN_IDENTITY = "-"; CODE_SIGN_STYLE = Manual; ENABLE_HARDENED_RUNTIME = YES; SWIFT_OPTIMIZATION_LEVEL = "-O"; SWIFT_STRICT_CONCURRENCY = complete; SWIFT_STRICT_MEMORY_SAFETY = YES; GCC_TREAT_WARNINGS_AS_ERRORS = YES; COMBINE_HIDPI_IMAGES = YES; }; name = Release; };
+}; rootObject = 000000000000000000000001; }
