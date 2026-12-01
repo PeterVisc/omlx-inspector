@@ -4,6 +4,8 @@
 Usage:
     python3 Docs/publish-public.py <public-dir>            # preview only (default)
     python3 Docs/publish-public.py <public-dir> --apply    # make the changes
+    
+If <public-dir> is not specified, uses /Users/petervisc/git_root_public/omlx-inspector
 
 Safety properties:
 - Only paths on the PUBLISH allowlist are copied. Anything new elsewhere (Docs, scratch
@@ -104,10 +106,25 @@ def current_files(destination: Path) -> set[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('destination', type=Path, help='the public repository folder to mirror into')
+
+    DEFAULT_DEST = Path('/Users/petervisc/git_root_public/omlx-inspector')
+
+    parser.add_argument(
+        'destination',
+        type=Path,
+        nargs='?',
+        default=DEFAULT_DEST,
+        help=f'the public repository folder to mirror into (default: {DEFAULT_DEST})'
+    )
     parser.add_argument('--apply', action='store_true', help='make the changes (default: preview only)')
+
     options = parser.parse_args()
     destination = options.destination.expanduser().resolve()
+
+    if destination == DEFAULT_DEST.expanduser().resolve():
+        print(f"Using default destination: {destination}")
+
+
 
     if destination == ROOT or ROOT in destination.parents:
         sys.exit('The destination must be outside this repository.')
