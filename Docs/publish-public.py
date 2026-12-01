@@ -4,7 +4,7 @@
 Usage:
     python3 Docs/publish-public.py <public-dir>            # preview only (default)
     python3 Docs/publish-public.py <public-dir> --apply    # make the changes
-    
+
 If <public-dir> is not specified, uses /Users/petervisc/git_root_public/omlx-inspector
 
 Safety properties:
