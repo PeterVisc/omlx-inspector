@@ -81,8 +81,7 @@ enum DetailText {
         }
         if let duration = metrics.elapsedSeconds {
             lines.append(
-                String(
-                    format: "Scheduler elapsed: %.3f s · added to finished, not server completion duration", duration))
+                "Scheduler elapsed: \(duration.fixed(places: 3)) s · added to finished, not server completion duration")
         }
         if let completion = event.completion {
             lines.append(contentsOf: completionLines(completion))
