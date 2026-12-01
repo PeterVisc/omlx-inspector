@@ -109,7 +109,7 @@ enum DetailText {
     /// Lines describing an associated server completion.
     static func completionLines(_ completion: InferenceCompletion) -> [String] {
         var lines = [
-            String(format: "Inference duration: %.2f s · server-reported completion duration", completion.duration),
+            "Inference duration: \(completion.duration.fixed(places: 2)) s · server-reported completion duration",
             "Finish reason: " + (completion.finishReason ?? "unavailable") + " · server INFO record",
             "Completion status: " + completion.status,
             completion.association,
